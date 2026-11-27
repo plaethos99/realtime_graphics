@@ -133,6 +133,13 @@ Kindergarten a tap says what the thing is and makes it move, with no menu. Walkt
 ("Can you tap the heart?"): a wrong tap gets a hint, the right one a cheer, and the walkthrough waits for it. Diagram
 boxes and graph points are clickable too; a point shows its exact coordinates.
 
+**A picture that moves with the words.** 3D scenes carry a hand-drawn layer pinned to the objects: circles around a
+part, curved arrows between things and handwritten notes (formulas too), which stay on their objects as the camera
+moves. A small graph can sit in the corner (speed over time beside a moving car). The spoken text holds cue marks
+(`[[1]]`) at the words where something should happen, and the scene says what: the camera flies in, a part pops in, a
+ring draws itself on, a motion starts, a shell turns see-through. The marks are timed from edge-tts's word timings
+(`/tts/words`), so they land on their words; with the voice off they follow a reading pace.
+
 **Explain any topic.** Type a topic or a question in the Library's **Explain any topic** box ("How does the heart pump
 blood?", "Why is the sky blue?"). It's taught from the model's own knowledge as a walkthrough at your level, kept on
 the shelf like a book, and you can ask follow-up questions.
@@ -166,6 +173,7 @@ full graphic arrived after 2.9–5 s. Set `DEEPSEEK_THINKING=1` if you want more
 | `POST /books` with `url` | A web page, a book file, or a video link (captions or transcribed audio). |
 | `POST /topics` | JSON `{topic, level?}`: any topic or question, kept as a one-part book taught from the model's knowledge. |
 | `level` on `/ask`, `/books/{id}/ask` (`payload.level`), `/tour` and `/tts` (`?level=`) | `kindergarten`, `junior`, `high` or `college` (default). On `/tts` it sets the pace, and a child's voice for kindergarten. |
+| `GET /tts/words?text=` | When each word of `/tts`'s speech starts (same `voice`, `rate`, `level`), to time a scene's cues. Cue marks `[[n]]` are never spoken. |
 | `/tour?avoid=` | Regenerate with a different teaching approach than the one given ("Explain it differently"). Tour events include `approach`. |
 | `POST /sessions` | JSON `{mode: "watch" \| "meeting"}` → `{id}`. Starts a recording session. |
 | `POST /sessions/{id}/audio` | Multipart `audio` (WAV chunk), `source` (`mic` / `system`), `offset` seconds. Returns the transcribed lines. |

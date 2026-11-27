@@ -2,7 +2,7 @@
 // spoken answer + drawing. Clicks pass through to the apps underneath except over the card.
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { createOverlay, ProxyClient, SpeechQueue, type Scene, type Turn } from '@rtg';
+import { createOverlay, markTimes, playCues, ProxyClient, SpeechQueue, splitCues, type CueMarks, type Scene, type Turn } from '@rtg';
 import { native, prettyShortcut, type Settings } from './native';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -236,10 +236,26 @@ function describeError(err: unknown): string {
   return message;
 }
 
+let stopCues: () => void = () => {};
+
+/** The scene's cues, at their words in the spoken answer (timed against its audio when there is one). */
+function timeCues(cues: CueMarks, audio: HTMLAudioElement | null): void {
+  stopCues();
+  let stopped = false;
+  stopCues = () => (stopped = true);
+  const fire = (mark: number) => overlay.cue(mark);
+  const words = audio ? client.wordTimes(cues.text, settings.voice || undefined, settings.level).catch(() => null) : Promise.resolve(null);
+  void words.then((w) => {
+    if (!stopped) stopCues = playCues(markTimes(cues, w), fire, audio);
+  });
+}
+
 async function ask(q: { question?: string; audio?: Blob; shot: Blob | null }): Promise<void> {
   busy = true;
   let question = q.question ?? '';
   let say = '';
+  let cues: CueMarks | null = null;
+  let answerAudio: HTMLAudioElement | null = null;
   let failed = false;
   status('thinking', question ? `“${question}”` : 'Thinking…');
   try {
@@ -258,12 +274,15 @@ async function ask(q: { question?: string; audio?: Blob; shot: Blob | null }): P
           status('thinking', `“${ev.text}”`);
           break;
         case 'say':
-          say = ev.text;
-          showCaption(ev.text);
-          if (settings.speak) speech.enqueue(client.ttsUrl(ev.text, settings.voice || undefined, settings.level));
+          // Spoken before the scene arrives; its audio times the scene's cues.
+          cues = splitCues(ev.text);
+          say = cues.text;
+          showCaption(say);
+          if (settings.speak) speech.enqueue(client.ttsUrl(say, settings.voice || undefined, settings.level), undefined, (a) => (answerAudio = a));
           break;
         case 'scene':
           show(ev.scene);
+          if (ev.scene && cues?.marks.length) timeCues(cues, answerAudio);
           break;
         case 'warning':
           console.warn(ev.message);

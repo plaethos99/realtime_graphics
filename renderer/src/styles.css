@@ -190,6 +190,34 @@
   to { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
 }
 
+/* The hand-drawn layer over 3D, and the corner graph */
+.rtg-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.rtg-note {
+  position: absolute;
+  max-width: 220px;
+  padding: 0 4px;
+  font: 19px/1.2 var(--rtg-font);
+  background: rgba(251, 248, 241, 0.78);
+  border-radius: 6px;
+  pointer-events: none;
+  opacity: 0;
+}
+.rtg-note .katex { font-size: 1em; }
+.rtg-inset {
+  position: absolute;
+  /* Top right: objects stand on the floor, so the lower half of the view is the busy part. */
+  right: 10px;
+  top: 10px;
+  width: min(38%, 240px);
+  padding: 4px 6px 2px;
+  border: 1.5px solid rgba(43, 42, 40, 0.18);
+  border-radius: 10px;
+  background: var(--rtg-paper);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+.rtg-inset svg { display: block; width: 100%; height: auto; }
+.rtg-inset-title { font-size: 14px; text-align: center; color: var(--rtg-muted); }
+
 /* 3D */
 .rtg-3d {
   position: relative;

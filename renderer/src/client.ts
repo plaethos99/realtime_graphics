@@ -1,3 +1,4 @@
+import type { WordTime } from './cues';
 import type { Scene } from './types';
 
 export interface Turn {
@@ -189,6 +190,11 @@ export class ProxyClient {
     yield* ndjson<AskEvent>(res);
   }
 
+  /** When each word of ttsUrl(text)'s speech starts (seconds), to time a scene's cues to the voice. */
+  wordTimes(text: string, voice?: string, level?: Level): Promise<WordTime[]> {
+    return this.json(`tts/words?${new URLSearchParams({ text, voice: voice ?? '', level: level ?? '' })}`);
+  }
+
   /** URL of a streamed MP3 for `text`; usable directly as an <audio> src. The level sets the pace (and a child's voice for kindergarten). */
   ttsUrl(text: string, voice?: string, level?: Level): string {
     return this.url('tts', { text, voice: voice ?? '', level: level ?? '', token: this.token });
@@ -307,17 +313,20 @@ export class ProxyClient {
 
 /** Plays spoken lines one after another. */
 export class SpeechQueue {
-  private queue: { url: string; done?: () => void }[] = [];
+  private queue: { url: string; done?: () => void; started?: (audio: HTMLAudioElement) => void }[] = [];
   private audio: HTMLAudioElement | null = null;
   muted = false;
 
-  /** `done` runs when this line finishes (or fails, or speech is muted); not when stop() cuts it off. */
-  enqueue(url: string, done?: () => void): void {
+  /**
+   * `done` runs when this line finishes (or fails, or speech is muted); not when stop() cuts it off.
+   * `started` gets the line's audio element when it begins playing, to time things to it.
+   */
+  enqueue(url: string, done?: () => void, started?: (audio: HTMLAudioElement) => void): void {
     if (this.muted) {
       if (done) setTimeout(done, 0);
       return;
     }
-    this.queue.push({ url, done });
+    this.queue.push({ url, done, started });
     if (!this.audio) this.next();
   }
 
@@ -349,5 +358,6 @@ export class SpeechQueue {
     };
     audio.onended = audio.onerror = finish;
     audio.play().catch(finish);
+    item.started?.(audio);
   }
 }

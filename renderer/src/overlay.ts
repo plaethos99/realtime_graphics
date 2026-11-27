@@ -48,6 +48,7 @@ export class Overlay {
   private readonly pointerSvg: SVGSVGElement;
   private card: HTMLDivElement | null = null;
   private disposePanel: (() => void) | null = null;
+  private view: ThreeView | null = null;
   private scene: Scene | null = null;
   private moved = false;
   private readonly observer: ResizeObserver;
@@ -79,9 +80,15 @@ export class Overlay {
     requestAnimationFrame(() => this.place());
   }
 
+  /** The narration reached cue mark `mark`: whatever the scene planned for that word happens now. */
+  cue(mark: number): void {
+    this.view?.cue?.(mark);
+  }
+
   clear(): void {
     this.disposePanel?.();
     this.disposePanel = null;
+    this.view = null;
     this.card?.remove();
     this.card = null;
     this.pointerSvg.replaceChildren();
@@ -220,6 +227,7 @@ export class Overlay {
         ? createPlot3DView(stage, panel, this.animate)
         : createThreeView(stage, panel, this.animate, this.options.explore);
     this.disposePanel = () => view.dispose();
+    this.view = view;
   }
 
   /** Put the card beside the point it explains, on whichever side has room, fully on-screen. */

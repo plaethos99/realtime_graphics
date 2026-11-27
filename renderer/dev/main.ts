@@ -1,6 +1,7 @@
-import { createOverlay, ProxyClient, SpeechQueue, type Scene, type Turn } from '../src/index';
+import { createOverlay, markTimes, playCues, ProxyClient, SpeechQueue, splitCues, type Scene, type Turn } from '../src/index';
 import f35 from '../../shared/examples/f35.json';
 import habits from '../../shared/examples/habits_3d.json';
+import heartStage from '../../shared/examples/heart_stage.json';
 import integral from '../../shared/examples/integral.json';
 import piCamera from '../../shared/examples/pi_camera.json';
 import quadratic from '../../shared/examples/quadratic.json';
@@ -298,10 +299,13 @@ els.mic.addEventListener('pointerleave', stopRecording);
 
 // ---------- demos ----------
 
+let stopCues: () => void = () => {};
+
 const demos: { label: string; example: { say: string; scene: unknown } }[] = [
   { label: 'Tensor diagram', example: tensor },
   { label: 'F-35 3D cutaway', example: f35 },
   { label: '3D objects scene', example: habits },
+  { label: 'Heart pump: stage + cues', example: heartStage },
   { label: 'Pi camera steps', example: piCamera },
   { label: 'Quadratic (steps + graph)', example: quadratic },
   { label: 'Integral area', example: integral },
@@ -315,9 +319,22 @@ for (const { label, example } of demos) {
   button.addEventListener('click', () => {
     t0 = performance.now();
     speech.stop();
+    stopCues();
     showScene(example.scene as Scene);
     log(`demo: ${label}`);
-    if (els.speak.checked && online) speech.enqueue(client.ttsUrl(example.say));
+    // The scene's cues happen at their words: on the voice's clock when the proxy can speak, else at a reading pace.
+    const cues = splitCues(example.say);
+    const fire = (mark: number) => {
+      log(`cue ${mark}`);
+      overlay.cue(mark);
+    };
+    if (els.speak.checked && online) {
+      speech.enqueue(client.ttsUrl(cues.text), undefined, (audio) => {
+        void client.wordTimes(cues.text).catch(() => null).then((words) => (stopCues = playCues(markTimes(cues, words), fire, audio)));
+      });
+    } else if (cues.marks.length) {
+      stopCues = playCues(markTimes(cues, null), fire);
+    }
   });
   els.demos.appendChild(button);
 }

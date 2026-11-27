@@ -3,8 +3,13 @@
 import {
   createOverlay,
   LEVELS,
+  markTimes,
+  playCues,
   ProxyClient,
   SpeechQueue,
+  splitCues,
+  stripCues,
+  type CueMarks,
   type Beat,
   type Book,
   type BookSummary,
@@ -386,6 +391,7 @@ function stopReading(): void {
   reading = null;
   clearTimeout(advanceTimer);
   speech.stop();
+  stopCues();
   overlay.clear();
 }
 
@@ -417,13 +423,43 @@ function renderDots(): void {
   els.next.disabled = r.index >= r.beats.length - 1 && !r.streaming;
 }
 
-function speak(text: string, done: () => void): void {
-  if (!els.speak.checked) {
-    // No voice: give the reader time to read the caption.
-    advanceTimer = window.setTimeout(done, Math.max(4000, text.split(/\s+/).length * 330));
+// The scene's cues happen at their words: this stops the clock that fires them.
+let stopCues: () => void = () => {};
+
+/** Fire `cues`' marks at their words: timed against `audio` when there is one, else from now at a reading pace. */
+function runCues(cues: CueMarks, audio: HTMLAudioElement | null): void {
+  stopCues();
+  if (!cues.marks.length) return;
+  const fire = (mark: number) => overlay.cue(mark);
+  if (!audio) {
+    stopCues = playCues(markTimes(cues, null), fire);
     return;
   }
-  voiceLine(text, done);
+  let stopped = false;
+  let stopClock = () => {};
+  stopCues = () => {
+    stopped = true;
+    stopClock();
+  };
+  void client
+    .wordTimes(cues.text, settings.voice || undefined, level())
+    .catch(() => null)
+    .then((words) => {
+      if (!stopped) stopClock = playCues(markTimes(cues, words), fire, audio);
+    });
+}
+
+/** Say a step's narration (its cue marks removed), with its scene's cues on their words. */
+function speak(say: string, done: () => void): void {
+  const cues = splitCues(say);
+  if (!els.speak.checked) {
+    // No voice: give the reader time to read the caption.
+    runCues(cues, null);
+    advanceTimer = window.setTimeout(done, Math.max(4000, cues.text.split(/\s+/).length * 330));
+    return;
+  }
+  stopCues();
+  speech.enqueue(client.ttsUrl(cues.text, settings.voice || undefined, level()), done, (audio) => runCues(cues, audio));
 }
 
 function showBeat(i: number): void {
@@ -431,11 +467,12 @@ function showBeat(i: number): void {
   if (!r || i < 0 || i >= r.beats.length) return;
   clearTimeout(advanceTimer);
   speech.stop();
+  stopCues();
   r.index = i;
   r.waiting = false;
   const beat = r.beats[i];
   overlay.render(beat.scene);
-  els.caption.textContent = beat.say;
+  els.caption.textContent = stripCues(beat.say);
   setStatus(null);
   renderDots();
   if (playing) speak(beat.say, () => afterBeat(r, i));
@@ -598,6 +635,7 @@ function pauseForExploring(): void {
   setPlaying(false);
   clearTimeout(advanceTimer);
   speech.stop();
+  stopCues();
 }
 
 /** "Carry on": say this step again from its start, leaving the picture as the learner arranged it. */
@@ -690,6 +728,9 @@ async function askBook(q: { question?: string; audio?: Blob }): Promise<void> {
   speech.stop();
   let question = q.question ?? '';
   let say = '';
+  let cues: CueMarks | null = null;
+  let answerAudio: HTMLAudioElement | null = null;
+  stopCues();
   setStatus(question ? `“${question}”` : 'Listening to your question…');
   try {
     for await (const ev of client.askBook(book.id, { ...q, position: r.part, history, currentScene: overlay.current, level: level() })) {
@@ -698,11 +739,16 @@ async function askBook(q: { question?: string; audio?: Blob }): Promise<void> {
         question = ev.text;
         setStatus(`“${ev.text}”`);
       } else if (ev.type === 'say') {
-        say = ev.text;
-        els.caption.textContent = ev.text;
-        if (els.speak.checked) voiceLine(ev.text);
+        // The answer is spoken before its scene arrives; keep its audio to time the scene's cues against.
+        cues = splitCues(ev.text);
+        say = cues.text;
+        els.caption.textContent = say;
+        if (els.speak.checked) speech.enqueue(client.ttsUrl(say, settings.voice || undefined, level()), undefined, (a) => (answerAudio = a));
       } else if (ev.type === 'scene') {
-        if (ev.scene) overlay.render(ev.scene);
+        if (ev.scene) {
+          overlay.render(ev.scene);
+          if (cues) runCues(cues, answerAudio);
+        }
         setStatus('Press ▶ to carry on reading.');
       } else if (ev.type === 'error') {
         setStatus(ev.message);

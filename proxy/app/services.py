@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import io
 import logging
+import re
 from collections.abc import AsyncIterator
 
 import edge_tts
@@ -117,11 +118,37 @@ class DeepSeekLLM:
         return response.choices[0].message.content or ""
 
 
+CUE_MARK = re.compile(r"\s*\[\[\d+\]\]\s*")
+
+
+def strip_cues(text: str) -> str:
+    """Spoken text without the [[n]] marks that time a scene's cues."""
+    return CUE_MARK.sub(" ", text).strip()
+
+
 async def stream_tts(text: str, voice: str, rate: str) -> AsyncIterator[bytes]:
-    communicate = edge_tts.Communicate(text, voice, rate=rate)
+    communicate = edge_tts.Communicate(strip_cues(text), voice, rate=rate)
     async for chunk in communicate.stream():
         if chunk["type"] == "audio":
             yield chunk["data"]
+
+
+_word_cache: dict[tuple[str, str, str], list[dict]] = {}
+
+
+async def tts_words(text: str, voice: str, rate: str) -> list[dict]:
+    """When each word starts, in seconds, for the same speech /tts plays; used to time a scene's cues."""
+    key = (strip_cues(text), voice, rate)
+    if key not in _word_cache:
+        words = []
+        communicate = edge_tts.Communicate(key[0], voice, rate=rate, boundary="WordBoundary")
+        async for chunk in communicate.stream():
+            if chunk["type"] == "WordBoundary":
+                words.append({"t": round(chunk["offset"] / 1e7, 3), "text": chunk["text"]})
+        if len(_word_cache) > 300:
+            _word_cache.clear()
+        _word_cache[key] = words
+    return _word_cache[key]
 
 
 def prepare_image(data: bytes, max_width: int) -> tuple[str, int, int]:

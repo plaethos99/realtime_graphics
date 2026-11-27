@@ -207,6 +207,12 @@ export function attachExplore3D(view: StageView, quiz: Quiz3D | undefined, hooks
   }
 
   const pickInfo = (node: THREE.Object3D) => node.userData.pick as PickInfo;
+  /** Hidden until a cue shows it: not clickable either. */
+  const shown = (o: THREE.Object3D) => {
+    for (let n: THREE.Object3D | null = o; n && n !== content; n = n.parent) if (!n.visible) return false;
+    return true;
+  };
+  const home = { position: camera.position.clone(), target: controls.target.clone() };
   const kidsOf = (node: THREE.Object3D) => node.children.filter((c) => c.userData.pick);
 
   /** The parts that "Take it apart" moves: child objects, or the pieces of a ready-made model. */
@@ -241,7 +247,7 @@ export function attachExplore3D(view: StageView, quiz: Quiz3D | undefined, hooks
     let shell: { node: THREE.Object3D; part?: string } | null = null;
     for (const hit of raycaster.intersectObjects(content.children, true)) {
       const mesh = hit.object as THREE.Mesh;
-      if (!mesh.isMesh || !mesh.visible) continue;
+      if (!mesh.isMesh || !shown(mesh)) continue;
       let part: string | undefined;
       for (let n: THREE.Object3D | null = mesh; n && n !== content; n = n.parent) {
         if (!part && n.userData.part) part = n.userData.part;
@@ -298,6 +304,32 @@ export function attachExplore3D(view: StageView, quiz: Quiz3D | undefined, hooks
     tween(700, (k) => {
       camera.position.lerpVectors(fromPos, toPos, k);
       controls.target.lerpVectors(fromTarget, center, k);
+    });
+  }
+
+  /** Back to the whole scene, as it was framed at the start. */
+  function overview(): void {
+    const fromPos = camera.position.clone();
+    const fromTarget = controls.target.clone();
+    tween(700, (k) => {
+      camera.position.lerpVectors(fromPos, home.position, ease(k));
+      controls.target.lerpVectors(fromTarget, home.target, ease(k));
+    });
+  }
+
+  /** Light it up for a moment (a cue), without disturbing the hover glow. */
+  function flash(node: THREE.Object3D): void {
+    const lit = materials(node).map((m) => ({ m, color: m.emissive.clone(), intensity: m.emissiveIntensity }));
+    tween(1300, (k) => {
+      for (const { m, color, intensity } of lit) {
+        if (k >= 1) {
+          m.emissive.copy(color);
+          m.emissiveIntensity = intensity;
+        } else {
+          m.emissive.set('#ffd27a');
+          m.emissiveIntensity = Math.sin(k * Math.PI) * 0.6;
+        }
+      }
     });
   }
 
@@ -501,6 +533,34 @@ export function attachExplore3D(view: StageView, quiz: Quiz3D | undefined, hooks
   canvas.addEventListener('pointerleave', onLeave);
 
   return {
+    /** A cue from the narration acting on an object (or the whole view for "overview"). */
+    act(action: string, node: THREE.Object3D | null): void {
+      if (action === 'overview') return overview();
+      if (!node) return;
+      switch (action) {
+        case 'show':
+          if (!node.visible) {
+            node.visible = true;
+            bounce(node);
+          }
+          break;
+        case 'focus':
+          flyTo(node);
+          break;
+        case 'move':
+          if (!pickInfo(node)?.still) startMoving(node);
+          break;
+        case 'inside':
+          if (!isOpen(node)) toggleInside(node);
+          break;
+        case 'apart':
+          if (!apart.has(node) && partsOf(node).length >= 2) toggleApart(node);
+          break;
+        case 'glow':
+          flash(node);
+          break;
+      }
+    },
     update(dt: number): void {
       const now = performance.now();
       for (let i = tweens.length - 1; i >= 0; i--) {

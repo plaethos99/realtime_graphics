@@ -40,7 +40,7 @@ from .books.video import is_video_url, video_transcript
 from .books.web import fetch, parse_download
 from .config import load_settings
 from .pipeline import AskInput, AskPipeline
-from .services import stream_tts
+from .services import stream_tts, tts_words
 from .levels import LEVEL_INFO, LEVELS, normalize
 from .sessions import Sessions, lines_json
 
@@ -124,15 +124,31 @@ async def tts(
     rate: str | None = None,
     level: str | None = None,
 ) -> StreamingResponse:
-    # A level sets the pace, and kindergarten has a child's voice of its own.
-    info = LEVEL_INFO[normalize(level)] if level else None
-    voice = (info.voice if info and info.voice else None) or voice or settings.tts_voice
-    rate = rate or (info.rate if info else settings.tts_rate)
+    voice, rate = _voice_and_rate(voice, rate, level)
     return StreamingResponse(
         stream_tts(text, voice, rate),
         media_type="audio/mpeg",
         headers={"Cache-Control": "no-store"},
     )
+
+
+def _voice_and_rate(voice: str | None, rate: str | None, level: str | None) -> tuple[str, str]:
+    # A level sets the pace, and kindergarten has a child's voice of its own.
+    info = LEVEL_INFO[normalize(level)] if level else None
+    voice = (info.voice if info and info.voice else None) or voice or settings.tts_voice
+    return voice, rate or (info.rate if info else settings.tts_rate)
+
+
+@app.get("/tts/words", dependencies=[Depends(require_token)])
+async def tts_word_times(
+    text: str = Query(..., min_length=1, max_length=800),
+    voice: str | None = None,
+    rate: str | None = None,
+    level: str | None = None,
+) -> list[dict]:
+    """When each word of /tts's speech starts, so the client can time a scene's cues to the voice."""
+    voice, rate = _voice_and_rate(voice, rate, level)
+    return await tts_words(text, voice, rate)
 
 
 @app.get("/voices", dependencies=[Depends(require_token)])

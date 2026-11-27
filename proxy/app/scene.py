@@ -368,6 +368,36 @@ class Camera(_Model):
     target: Vec3 | None = None
 
 
+class Note3D(_Model):
+    """A hand-drawn 2D mark pinned to something in the 3D scene; it follows the camera."""
+
+    id: str | None = None
+    kind: Literal["ring", "arrow", "note"]
+    at: str | Vec3 | None = None
+    from_: str | Vec3 | None = Field(default=None, alias="from")
+    to: str | Vec3 | None = None
+    text: str | None = None
+    color: str | None = None
+
+
+class Inset(_Model):
+    """A small graph in a corner of the 3D view."""
+
+    title: str | None = None
+    plot: PlotSpec
+
+
+CUE_ACTIONS = ("show", "draw", "focus", "move", "inside", "apart", "glow", "overview")
+
+
+class Cue(_Model):
+    """Something that happens at a word: "say" holds [[n]] where it should happen."""
+
+    at: int
+    do: str
+    target: str | None = None
+
+
 class ThreePanel(_Model):
     type: Literal["3d"]
     objects: list[Obj3D] = Field(min_length=1, max_length=120)
@@ -376,15 +406,30 @@ class ThreePanel(_Model):
     camera: Camera | None = None
     autoRotate: bool | None = None
     quiz: Quiz | None = None
+    notes: list[Note3D] = Field(default_factory=list, max_length=12)
+    inset: Inset | None = None
+    cues: list[Cue] = Field(default_factory=list, max_length=16)
 
     @model_validator(mode="after")
-    def _quiz_answers_exist(self):
-        # A quiz pointing at objects that aren't there can't be answered; drop it rather than lose the scene.
+    def _references_exist(self):
+        # Parts pointing at things that aren't there are dropped rather than losing the whole scene.
+        ids = {o.id for o in self.objects if o.id}
         if self.quiz:
-            ids = {o.id for o in self.objects if o.id}
             self.quiz.answer = [a for a in self.quiz.answer if a in ids]
             if not self.quiz.answer:
                 self.quiz = None
+
+        def anchored(ref) -> bool:
+            return isinstance(ref, (list, tuple)) or ref in ids
+
+        self.notes = [
+            n for n in self.notes
+            if (n.kind == "ring" and n.at in ids)
+            or (n.kind == "arrow" and anchored(n.from_) and anchored(n.to))
+            or (n.kind == "note" and anchored(n.at) and (n.text or "").strip())
+        ]
+        targets = ids | {n.id for n in self.notes if n.id}
+        self.cues = [c for c in self.cues if c.do in CUE_ACTIONS and (c.do == "overview" or c.target in targets)]
         return self
 
 

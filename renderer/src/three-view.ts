@@ -4,6 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { setRichText } from './math';
 import { attachExplore3D, plainName, type ExploreHooks, type PickInfo, type StageView } from './explore';
+import { createInset, createMarks } from './marks';
 import { buildModel, extrudeGeometry, latheGeometry, materialFor, MODEL_MOTION, roundedBox, tubeGeometry } from './models';
 import { colorOf } from './theme';
 import type { Arrow3D, Obj3D, ThreePanel, Vec3 } from './types';
@@ -13,6 +14,8 @@ const INK = 0x2b2a28;
 
 export interface ThreeView {
   dispose(): void;
+  /** The narration reached cue mark `mark` (see cues.ts). */
+  cue?(mark: number): void;
 }
 
 export function vec(v: Vec3 | undefined, fallback: Vec3 = [0, 0, 0]): THREE.Vector3 {
@@ -162,6 +165,8 @@ export interface StageStart {
   onFrame?: (dt: number) => void;
   /** Soft shadows on an invisible floor under the content, for standalone objects. */
   floor?: boolean;
+  /** Move the picture left by this fraction of the width (to leave room for a corner graph). */
+  shiftLeft?: number;
 }
 
 export interface Stage {
@@ -280,7 +285,14 @@ export function createStage(host: HTMLElement, animate: boolean, realistic = fal
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
       labelRenderer.setSize(w, h);
-      camera.aspect = w / h;
+      const shift = options.shiftLeft ?? 0;
+      if (shift > 0) {
+        // Render the window as the right-hand part of a wider view, so the middle of the scene sits left of centre.
+        camera.aspect = (w * (1 + 2 * shift)) / h;
+        camera.setViewOffset(w * (1 + 2 * shift), h, w * 2 * shift, 0, w, h);
+      } else {
+        camera.aspect = w / h;
+      }
       camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(resize);
@@ -359,6 +371,10 @@ export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: b
     const parent = obj.parent ? byId.get(obj.parent) : undefined;
     (parent && parent !== mesh ? parent : content).add(mesh);
   }
+  // Objects and marks that a cue shows or draws stay hidden until their word.
+  const hidden = new Set<string>();
+  for (const c of panel.cues ?? []) if ((c.do === 'show' || c.do === 'draw') && c.target) hidden.add(c.target);
+  const labelsOf = new Map<string, THREE.Object3D[]>();
   for (const a of panel.arrows ?? []) {
     const arrow = arrowFor(a);
     if (!arrow) continue;
@@ -378,25 +394,58 @@ export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: b
     // Ready-made objects stand on their position, so aim a label at the middle of the thing.
     const anchor = target ? new THREE.Box3().setFromObject(target).getCenter(new THREE.Vector3()) : Array.isArray(l.at) ? vec(l.at) : undefined;
     if (!anchor) continue;
-    content.add(...leaderLabel(l.text, anchor, anchor.clone().add(vec(l.offset, [0, 0.7, 0]))));
+    const parts = leaderLabel(l.text, anchor, anchor.clone().add(vec(l.offset, [0, 0.7, 0])));
+    content.add(...parts);
+    if (typeof l.at === 'string') labelsOf.set(l.at, [...(labelsOf.get(l.at) ?? []), ...parts]);
   }
+  for (const id of hidden) {
+    const node = byId.get(id);
+    if (!node) continue;
+    node.visible = false;
+    for (const part of labelsOf.get(id) ?? []) part.visible = false;
+  }
+  if (panel.inset?.plot) host.appendChild(createInset(panel.inset, animate));
 
   let explore: ReturnType<typeof attachExplore3D> | null = null;
+  let marks: ReturnType<typeof createMarks> | null = null;
   const view = stage.start({
     camera: panel.camera,
     // A quiz waits for a tap, which is hard on a turning target.
     autoRotate: panel.quiz ? false : panel.autoRotate,
     floor: true,
-    zoom: 0.68,
+    // A corner graph takes the right of the view: move the scene left and pull back a little.
+    zoom: panel.inset?.plot ? 0.8 : 0.68,
+    shiftLeft: panel.inset?.plot ? 0.13 : 0,
     onFrame: (dt) => {
       for (const s of spinners) s.obj.rotation[s.axis] += s.speed * dt;
       explore?.update(dt);
+      marks?.update();
     },
   });
   explore = attachExplore3D(view, panel.quiz, hooks);
+  const resolve = (ref: string | Vec3 | undefined) =>
+    typeof ref === 'string' ? byId.get(ref) ?? null : Array.isArray(ref) ? vec(ref) : null;
+  marks = createMarks(host, view.camera, resolve, panel.notes ?? [], hidden, animate);
+
+  const cue = (mark: number) => {
+    for (const c of panel.cues ?? []) {
+      if (c.at !== mark) continue;
+      const node = c.target ? byId.get(c.target) ?? null : null;
+      if (c.do === 'draw' || (c.do === 'show' && !node)) {
+        marks?.draw(c.target);
+      } else {
+        explore?.act(c.do, node);
+        if (c.do === 'show' && c.target) for (const part of labelsOf.get(c.target) ?? []) part.visible = true;
+      }
+    }
+  };
+  // Cues at mark 0 (or below) happen as the scene appears.
+  for (const c of panel.cues ?? []) if (c.at <= 0) cue(c.at);
   return {
+    cue,
     dispose() {
       explore?.dispose();
+      marks?.dispose();
       view.dispose();
     },
   };

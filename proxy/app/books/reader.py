@@ -13,6 +13,7 @@ from ..config import Settings
 from ..pipeline import parse_json_object
 from ..levels import DEFAULT_LEVEL, LEVEL_INFO, director_guide, level_guide, normalize
 from ..prompt import SCENE_SPEC, STAGING_GUIDE, build_repair_messages
+from ..services import strip_cues
 from ..scene import to_client, validate_scene
 from ..services import DeepSeekLLM, prepare_image
 from .library import GENRES, Library
@@ -90,6 +91,7 @@ Reply with exactly one json object:
 - {count}
 - "say": 2-4 sentences, at most {info.beat_words} words, read aloud: plain words, no markdown, no LaTeX, math in words.
   Explain rather than list: what it means, why it matters, how it works, what happens and why.
+  Add cue marks [[1]], [[2]]... before the words where the scene's "cues" should happen (they are not read aloud).
 - "scene": one idea per beat, {grounding}. Every scene has a short "title". There is no screen here,
   so no "placement" or "pointers".
 - {info.ending}
@@ -344,7 +346,7 @@ class BookReader:
                 if not beats:
                     yield {"type": "error", "message": "The model didn't return a walkthrough for this part. Try again."}
                     return
-                recap = reply.get("recap") if isinstance(reply.get("recap"), str) else " ".join(b["say"] for b in beats)[:600]
+                recap = reply.get("recap") if isinstance(reply.get("recap"), str) else strip_cues(" ".join(b["say"] for b in beats))[:600]
                 tour = {"beats": beats, "recap": recap, "approach": approach, "created": time.time(), "style": TOUR_STYLE}
                 self.library.save_tour(book_id, n, tour, level)
                 yield {"type": "recap", "text": recap}

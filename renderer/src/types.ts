@@ -134,6 +134,30 @@ export interface Quiz3D {
   praise?: string;
 }
 
+/** A hand-drawn mark pinned to something in a 3D scene; it follows the camera. */
+export interface Note3D {
+  id?: string;
+  kind: 'ring' | 'arrow' | 'note';
+  at?: string | Vec3;
+  from?: string | Vec3;
+  to?: string | Vec3;
+  text?: string;
+  color?: Color;
+}
+
+/** A small graph in a corner of a 3D scene. */
+export interface Inset3D {
+  title?: string;
+  plot: PlotSpec;
+}
+
+/** Something that happens at a word: the spoken text holds [[at]] where it should happen. */
+export interface Cue3D {
+  at: number;
+  do: 'show' | 'draw' | 'focus' | 'move' | 'inside' | 'apart' | 'glow' | 'overview' | string;
+  target?: string;
+}
+
 export interface ThreePanel {
   type: '3d';
   objects: Obj3D[];
@@ -142,6 +166,9 @@ export interface ThreePanel {
   camera?: { position: Vec3; target?: Vec3 };
   autoRotate?: boolean;
   quiz?: Quiz3D;
+  notes?: Note3D[];
+  inset?: Inset3D;
+  cues?: Cue3D[];
 }
 
 // ---- math plots. Math coordinates: y (2D) or z (3D) grows UP. Formulas are strings, see expr.ts. ----

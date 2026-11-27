@@ -1,0 +1,39 @@
+{
+  "match": ["heart", "pump", "blood", "stage", "cues"],
+  "say": "Your heart is a pump about the size of your fist. [[1]]Every squeeze pushes blood [[2]]out through the arteries to your whole body, [[3]]about seventy times a minute.",
+  "scene": {
+    "title": "Your heart, the pump",
+    "subtitle": "Watch it as you listen",
+    "placement": { "x": 0.7, "y": 0.4 },
+    "panel": {
+      "type": "3d",
+      "autoRotate": false,
+      "objects": [
+        { "id": "heart", "shape": "model", "model": "heart", "size": [2.6], "position": [0, 0, 0], "name": "your heart", "info": "A muscle that squeezes blood around your body.", "motion": "pulse" },
+        { "id": "kid", "shape": "model", "model": "person", "size": [1.8], "position": [-3.2, 0, 0.6], "rotation": [0, 30, 0], "name": "you", "info": "Your heart is in your chest, a little to the left." },
+        { "id": "drop", "shape": "model", "model": "drop", "color": "red", "size": [0.9], "position": [3, 0, 0.6], "name": "blood", "info": "Blood carries oxygen and food to every part of you." }
+      ],
+      "labels": [
+        { "text": "you", "at": "kid", "offset": [0, 1.3, 0] }
+      ],
+      "notes": [
+        { "id": "ring", "kind": "ring", "at": "heart", "color": "red" },
+        { "id": "out", "kind": "arrow", "from": "heart", "to": "drop", "text": "blood out", "color": "red" },
+        { "id": "rate", "kind": "note", "at": "heart", "text": "$\\approx 70$ beats / min", "color": "blue" }
+      ],
+      "inset": {
+        "title": "Pressure in one beat",
+        "plot": { "x": [0, 3], "y": [0, 1.1], "items": [{ "kind": "function", "fn": "abs(sin(pi*x))^3", "color": "red" }] }
+      },
+      "cues": [
+        { "at": 1, "do": "focus", "target": "heart" },
+        { "at": 1, "do": "draw", "target": "ring" },
+        { "at": 2, "do": "overview" },
+        { "at": 2, "do": "show", "target": "drop" },
+        { "at": 2, "do": "draw", "target": "out" },
+        { "at": 3, "do": "move", "target": "heart" },
+        { "at": 3, "do": "draw", "target": "rate" }
+      ]
+    }
+  }
+}
