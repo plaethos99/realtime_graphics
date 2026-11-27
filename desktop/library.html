@@ -19,6 +19,11 @@
           <button id="link" class="btn" type="button">Add link</button>
           <button id="paste" class="btn" type="button">Paste text</button>
         </div>
+        <form id="topic-form" class="topic">
+          <input id="topic-input" autocomplete="off" maxlength="300" placeholder="Explain any topic or question…"
+            aria-label="Explain any topic or question" />
+          <button class="btn" type="submit">Explain</button>
+        </form>
       </header>
       <div id="drop" class="drop">
         <strong>Drop books here</strong>
@@ -50,7 +55,12 @@
               <option value="fiction">Fiction</option>
               <option value="nonfiction">Non-fiction</option>
               <option value="meeting">Meeting</option>
+              <option value="topic">Topic</option>
             </select>
+          </label>
+          <label class="field">
+            Level
+            <select id="book-level"></select>
           </label>
           <button id="open-source" class="btn" type="button" hidden>Open original ↗</button>
           <button id="read" class="btn btn-primary" type="button">Start reading</button>
@@ -65,7 +75,9 @@
           <div class="where">
             <div id="r-chapter" class="where-chapter"></div>
             <div id="r-part" class="muted"></div>
+            <div id="approach" class="approach muted" hidden></div>
           </div>
+          <button id="differently" class="btn" type="button" title="Explain this part again with a different approach">Explain it differently</button>
           <button id="watch" class="btn" type="button" hidden>Watch from 0:00 ↗</button>
           <label class="check"><input id="speak" type="checkbox" checked /> Voice</label>
           <button id="text-toggle" class="btn" type="button" aria-pressed="false">Show text</button>

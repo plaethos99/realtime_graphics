@@ -1,5 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { ProxyClient } from '@rtg';
+import { LEVELS, ProxyClient, type Level } from '@rtg';
 import { native, prettyShortcut, type Settings } from './native';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -11,7 +11,9 @@ const fields = {
   typeShortcut: $<HTMLInputElement>('typeShortcut'),
   speak: $<HTMLInputElement>('speak'),
   voice: $<HTMLSelectElement>('voice'),
+  level: $<HTMLSelectElement>('level'),
 };
+fields.level.append(...LEVELS.map((l) => new Option(l.label, l.value)));
 const testResult = $<HTMLSpanElement>('test-result');
 const errorEl = $<HTMLParagraphElement>('error');
 const savedEl = $<HTMLSpanElement>('saved');
@@ -30,6 +32,7 @@ function read(): Settings {
     typeShortcut: fields.typeShortcut.dataset.value ?? '',
     speak: fields.speak.checked,
     voice: fields.voice.value,
+    level: fields.level.value as Level,
   };
 }
 
@@ -41,6 +44,7 @@ function fill(s: Settings): void {
   fields.speak.checked = s.speak;
   ensureVoiceOption(s.voice);
   fields.voice.value = s.voice;
+  fields.level.value = s.level;
 }
 
 function ensureVoiceOption(name: string): void {

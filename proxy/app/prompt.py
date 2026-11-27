@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 
+from .levels import DEFAULT_LEVEL, LEVEL_INFO, level_guide, normalize
 from .scene import MODELS
 
 SCENE_SPEC = """\
@@ -164,6 +165,18 @@ Keep the content and intent; change only what is needed to match this format:
 {SCENE_SPEC}"""
 
 
+def system_prompt(level: str = DEFAULT_LEVEL) -> str:
+    """The on-screen tutor's instructions for one learner level."""
+    info = LEVEL_INFO[normalize(level)]
+    return (
+        f"{SYSTEM_PROMPT}\n{level_guide(level)}\n"
+        f'- "say": at most {info.answer_words} words at this level.\n'
+        "Where this level and the rules above differ, the level wins.\n"
+        "Before you write, pick the clearest way to explain it to this learner: an analogy, a worked example, "
+        "a zoom from big to small, a story..."
+    )
+
+
 def build_messages(
     question: str,
     image_b64: str | None,
@@ -172,8 +185,9 @@ def build_messages(
     history: list[dict],
     current_scene: dict | None,
     context: str | None = None,
+    level: str = DEFAULT_LEVEL,
 ) -> list[dict]:
-    messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+    messages: list[dict] = [{"role": "system", "content": system_prompt(level)}]
 
     parts = []
     # Earlier turns as a summary, not as assistant messages: replies without a scene teach the model

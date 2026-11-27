@@ -2,12 +2,14 @@
 // Runs inside the desktop app, or in a plain browser (?proxy=http://localhost:8787) for testing.
 import {
   createOverlay,
+  LEVELS,
   ProxyClient,
   SpeechQueue,
   type Beat,
   type Book,
   type BookSummary,
   type Genre,
+  type Level,
   type Turn,
 } from '@rtg';
 import { native, isTauri, openUrl, type Settings } from './native';
@@ -17,6 +19,8 @@ const els = {
   file: $<HTMLInputElement>('file'),
   paste: $<HTMLButtonElement>('paste'),
   link: $<HTMLButtonElement>('link'),
+  topicForm: $<HTMLFormElement>('topic-form'),
+  topicInput: $<HTMLInputElement>('topic-input'),
   linkDialog: $<HTMLDialogElement>('link-dialog'),
   linkUrl: $<HTMLInputElement>('link-url'),
   openSource: $<HTMLButtonElement>('open-source'),
@@ -29,6 +33,7 @@ const els = {
   bookTitle: $<HTMLHeadingElement>('book-title'),
   bookMeta: $<HTMLDivElement>('book-meta'),
   genre: $<HTMLSelectElement>('genre'),
+  bookLevel: $<HTMLSelectElement>('book-level'),
   read: $<HTMLButtonElement>('read'),
   remove: $<HTMLButtonElement>('remove'),
   parts: $<HTMLOListElement>('parts'),
@@ -36,6 +41,8 @@ const els = {
   back: $<HTMLButtonElement>('back'),
   chapter: $<HTMLDivElement>('r-chapter'),
   part: $<HTMLDivElement>('r-part'),
+  approach: $<HTMLDivElement>('approach'),
+  differently: $<HTMLButtonElement>('differently'),
   speak: $<HTMLInputElement>('speak'),
   textToggle: $<HTMLButtonElement>('text-toggle'),
   stage: $<HTMLDivElement>('stage'),
@@ -58,9 +65,23 @@ const els = {
   toast: $<HTMLDivElement>('toast'),
 };
 
-const GENRE_LABEL: Record<Genre, string> = { technical: 'Technical', selfhelp: 'Self-help', fiction: 'Fiction', nonfiction: 'Non-fiction', meeting: 'Meeting' };
+const GENRE_LABEL: Record<Genre, string> = {
+  technical: 'Technical',
+  selfhelp: 'Self-help',
+  fiction: 'Fiction',
+  nonfiction: 'Non-fiction',
+  meeting: 'Meeting',
+  topic: 'Topic',
+};
+const LEVEL_LABEL = Object.fromEntries(LEVELS.map((l) => [l.value, l.label])) as Record<Level, string>;
 
-let settings: Pick<Settings, 'proxyUrl' | 'token' | 'voice' | 'speak'> = { proxyUrl: 'http://localhost:8787', token: '', voice: '', speak: true };
+let settings: Pick<Settings, 'proxyUrl' | 'token' | 'voice' | 'speak' | 'level'> = {
+  proxyUrl: 'http://localhost:8787',
+  token: '',
+  voice: '',
+  speak: true,
+  level: 'college',
+};
 const client = new ProxyClient(settings.proxyUrl);
 const speech = new SpeechQueue();
 const overlay = createOverlay(els.stage, { layout: 'center' });
@@ -69,6 +90,15 @@ let books: BookSummary[] = [];
 let book: Book | null = null;
 
 // ---------- small helpers ----------
+
+/** The level the open book is explained at: its own, or the reader's from Settings. */
+function level(): Level {
+  return book?.level ?? settings.level;
+}
+
+function voiceLine(text: string, done?: () => void): void {
+  speech.enqueue(client.ttsUrl(text, settings.voice || undefined, level()), done);
+}
 
 let toastTimer = 0;
 function toast(text: string, kind: 'info' | 'error' = 'info'): void {
@@ -197,6 +227,26 @@ window.addEventListener('paste', (e) => {
   if (/^https?:\/\/\S+$/.test(text)) void addSources([{ url: text }]);
 });
 
+// Any topic or question becomes a one-part "book" explained from the model's own knowledge.
+els.topicForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const topic = els.topicInput.value.trim();
+  if (!topic) return;
+  const row = li('adding-row', span('spinner', ''), span('', `Preparing “${topic}”…`));
+  els.adding.appendChild(row);
+  try {
+    const added = await client.addTopic(topic);
+    els.topicInput.value = '';
+    await loadBooks();
+    await openBook(added.id);
+    void startReading(0);
+  } catch (err) {
+    toast(describe(err), 'error');
+  } finally {
+    row.remove();
+  }
+});
+
 els.pasteDialog.addEventListener('close', () => {
   const text = els.pasteText.value.trim();
   if (els.pasteDialog.returnValue === 'ok' && text) void addSources([{ text, title: els.pasteTitle.value.trim() }]);
@@ -231,6 +281,7 @@ function renderBook(): void {
     .filter(Boolean)
     .join(' · ');
   els.genre.value = book.genre;
+  renderLevelChoice();
   els.openSource.hidden = !book.link;
   els.read.textContent = book.progress > 0 ? `Continue · part ${book.progress + 1}` : 'Start reading';
 
@@ -267,6 +318,24 @@ els.genre.addEventListener('change', async () => {
     toast(describe(err), 'error');
   }
 });
+function renderLevelChoice(): void {
+  els.bookLevel.replaceChildren(
+    new Option(`My level (${LEVEL_LABEL[settings.level]})`, ''),
+    ...LEVELS.map((l) => new Option(l.label, l.value)),
+  );
+  els.bookLevel.value = book?.level ?? '';
+}
+
+els.bookLevel.addEventListener('change', async () => {
+  if (!book) return;
+  try {
+    book = await client.updateBook(book.id, { level: els.bookLevel.value as Level | '' });
+    renderLevelChoice();
+    toast(`This book is now explained for ${LEVEL_LABEL[level()]}.`);
+  } catch (err) {
+    toast(describe(err), 'error');
+  }
+});
 els.read.addEventListener('click', () => book && void startReading(book.progress));
 els.openSource.addEventListener('click', () => book?.link && void openUrl(book.link));
 els.remove.addEventListener('click', async () => {
@@ -290,6 +359,8 @@ interface Reading {
   streaming: boolean;
   waiting: boolean; // finished speaking and the next beat hasn't arrived yet
   controller: AbortController;
+  /** How the model chose to teach this part. */
+  approach?: string;
 }
 let reading: Reading | null = null;
 let playing = true;
@@ -339,7 +410,7 @@ function speak(text: string, done: () => void): void {
     advanceTimer = window.setTimeout(done, Math.max(4000, text.split(/\s+/).length * 330));
     return;
   }
-  speech.enqueue(client.ttsUrl(text, settings.voice || undefined), done);
+  voiceLine(text, done);
 }
 
 function showBeat(i: number): void {
@@ -378,7 +449,8 @@ function afterBeat(r: Reading, i: number): void {
   }, 900);
 }
 
-async function startReading(n: number, fresh = false): Promise<void> {
+/** `avoid` asks for a new walkthrough that teaches it a different way from that approach. */
+async function startReading(n: number, fresh = false, avoid?: string): Promise<void> {
   if (!book) return;
   stopReading();
   history = [];
@@ -390,6 +462,7 @@ async function startReading(n: number, fresh = false): Promise<void> {
   els.chapter.textContent = part.chapterTitle;
   els.part.textContent = `Part ${n + 1} of ${book.parts.length}${part.title !== part.chapterTitle ? ` · ${part.title}` : ''}`;
   els.caption.textContent = '';
+  els.approach.hidden = true;
   els.watch.hidden = !(book.link && part.start !== undefined);
   els.watch.textContent = `Watch from ${clock(part.start ?? 0)} ↗`;
   els.prevPart.disabled = n === 0;
@@ -403,9 +476,13 @@ async function startReading(n: number, fresh = false): Promise<void> {
   }
 
   try {
-    for await (const ev of client.tour(book.id, n, { fresh, signal: r.controller.signal })) {
+    for await (const ev of client.tour(book.id, n, { fresh, avoid, level: level(), signal: r.controller.signal })) {
       if (reading !== r) return;
-      if (ev.type === 'beat') {
+      if (ev.type === 'approach') {
+        r.approach = ev.text;
+        els.approach.textContent = `Explained as ${ev.text}`;
+        els.approach.hidden = false;
+      } else if (ev.type === 'beat') {
         r.beats.push({ say: ev.say, scene: ev.scene });
         if (r.index === -1 || r.waiting) showBeat(r.beats.length - 1);
         else renderDots();
@@ -427,14 +504,15 @@ async function startReading(n: number, fresh = false): Promise<void> {
 
 /** Prepare the next part in the background so it starts instantly. */
 function prefetch(n: number): void {
-  if (!book || n >= book.parts.length || book.parts[n].toured) return;
+  // Asked even when the part was explained before: that may have been at another level, and a saved one returns at once.
+  if (!book || n >= book.parts.length) return;
   prefetching?.abort();
   const controller = new AbortController();
   prefetching = controller;
   const target = book;
   void (async () => {
     try {
-      for await (const _ of client.tour(target.id, n, { signal: controller.signal })) {
+      for await (const _ of client.tour(target.id, n, { level: level(), signal: controller.signal })) {
         /* the proxy caches it */
       }
       target.parts[n].toured = true;
@@ -479,6 +557,7 @@ els.play.addEventListener('click', () => {
 });
 els.prev.addEventListener('click', () => reading && showBeat(reading.index - 1));
 els.next.addEventListener('click', () => reading && showBeat(reading.index + 1));
+els.differently.addEventListener('click', () => reading && void startReading(reading.part, true, reading.approach));
 els.prevPart.addEventListener('click', () => reading && void startReading(reading.part - 1));
 els.nextPart.addEventListener('click', () => reading && void startReading(reading.part + 1));
 els.back.addEventListener('click', () => {
@@ -541,7 +620,7 @@ async function askBook(q: { question?: string; audio?: Blob }): Promise<void> {
   let say = '';
   setStatus(question ? `“${question}”` : 'Listening to your question…');
   try {
-    for await (const ev of client.askBook(book.id, { ...q, position: r.part, history, currentScene: overlay.current })) {
+    for await (const ev of client.askBook(book.id, { ...q, position: r.part, history, currentScene: overlay.current, level: level() })) {
       if (reading !== r) return;
       if (ev.type === 'transcript') {
         question = ev.text;
@@ -549,7 +628,7 @@ async function askBook(q: { question?: string; audio?: Blob }): Promise<void> {
       } else if (ev.type === 'say') {
         say = ev.text;
         els.caption.textContent = ev.text;
-        if (els.speak.checked) speech.enqueue(client.ttsUrl(ev.text, settings.voice || undefined));
+        if (els.speak.checked) voiceLine(ev.text);
       } else if (ev.type === 'scene') {
         if (ev.scene) overlay.render(ev.scene);
         setStatus('Press ▶ to carry on reading.');
@@ -612,7 +691,12 @@ async function main(): Promise<void> {
     settings = await native.getSettings();
   } else {
     const params = new URLSearchParams(location.search);
-    settings = { ...settings, proxyUrl: params.get('proxy') ?? settings.proxyUrl, token: params.get('token') ?? '' };
+    settings = {
+      ...settings,
+      proxyUrl: params.get('proxy') ?? settings.proxyUrl,
+      token: params.get('token') ?? '',
+      level: (params.get('level') as Level | null) ?? settings.level,
+    };
   }
   client.baseUrl = settings.proxyUrl;
   client.token = settings.token;
@@ -628,6 +712,11 @@ async function main(): Promise<void> {
     await listen<string>('open-book', async (e) => {
       await loadBooks();
       await openBook(e.payload);
+    });
+    // The level can change from the tray or Settings while a book is open.
+    await listen<Settings>('settings-changed', (e) => {
+      settings = e.payload;
+      if (book) renderLevelChoice();
     });
   }
 }

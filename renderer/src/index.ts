@@ -8,8 +8,8 @@ import './styles.css';
 
 export { createOverlay, Overlay } from './overlay';
 export type { OverlayOptions } from './overlay';
-export { ProxyClient, SpeechQueue } from './client';
-export type { AskEvent, AskRequest, Beat, Book, BookPart, BookSummary, Genre, Health, SessionLine, SessionResult, TourEvent, Turn } from './client';
+export { LEVELS, ProxyClient, SpeechQueue } from './client';
+export type { AskEvent, AskRequest, Beat, Book, BookPart, BookSummary, Genre, Health, Level, SessionLine, SessionResult, TourEvent, Turn } from './client';
 export { colorOf } from './theme';
 export { compile, compileEquation } from './expr';
 export { setRichText } from './math';

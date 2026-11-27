@@ -41,6 +41,7 @@ from .books.web import fetch, parse_download
 from .config import load_settings
 from .pipeline import AskInput, AskPipeline
 from .services import stream_tts
+from .levels import LEVEL_INFO, LEVELS, normalize
 from .sessions import Sessions, lines_json
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -100,6 +101,7 @@ async def ask(
         current_scene=body.get("current_scene") if isinstance(body.get("current_scene"), dict) else None,
         image=await screenshot.read() if screenshot else None,
     )
+    req.level = normalize(body.get("level"))
     session_id = str(body.get("session_id") or "")
     if session_id in sessions.active:
         req.context = sessions.context(session_id)
@@ -120,9 +122,14 @@ async def tts(
     text: str = Query(..., min_length=1, max_length=800),
     voice: str | None = None,
     rate: str | None = None,
+    level: str | None = None,
 ) -> StreamingResponse:
+    # A level sets the pace, and kindergarten has a child's voice of its own.
+    info = LEVEL_INFO[normalize(level)] if level else None
+    voice = (info.voice if info and info.voice else None) or voice or settings.tts_voice
+    rate = rate or (info.rate if info else settings.tts_rate)
     return StreamingResponse(
-        stream_tts(text, voice or settings.tts_voice, rate or settings.tts_rate),
+        stream_tts(text, voice, rate),
         media_type="audio/mpeg",
         headers={"Cache-Control": "no-store"},
     )
@@ -200,7 +207,22 @@ async def get_book(book_id: str) -> dict:
 async def update_book(book_id: str, request: Request) -> dict:
     _book_or_404(book_id)
     body = await request.json()
-    return library.update(book_id, **{k: body.get(k) for k in ("genre", "progress", "title", "author")})
+    return library.update(book_id, **{k: body.get(k) for k in ("genre", "progress", "title", "author", "level")})
+
+
+@app.post("/topics", dependencies=[Depends(require_token)])
+async def add_topic(request: Request) -> dict:
+    """Any topic or question to explain from the model's own knowledge, kept in the library like a book."""
+    body = await request.json()
+    topic = " ".join(str(body.get("topic") or "").split())
+    if len(topic) < 2:
+        raise HTTPException(status_code=400, detail="Type a topic or a question.")
+    if len(topic) > 300:
+        raise HTTPException(status_code=400, detail="Keep the topic under 300 characters.")
+    meta = await asyncio.to_thread(library.add_topic, topic)
+    if body.get("level") in LEVELS:
+        meta = library.update(meta["id"], level=body["level"])
+    return meta
 
 
 @app.delete("/books/{book_id}", dependencies=[Depends(require_token)])
@@ -219,11 +241,13 @@ async def part_text(book_id: str, n: int) -> PlainTextResponse:
 
 
 @app.get("/books/{book_id}/parts/{n}/tour", dependencies=[Depends(require_token)])
-async def part_tour(book_id: str, n: int, fresh: bool = False) -> StreamingResponse:
+async def part_tour(
+    book_id: str, n: int, fresh: bool = False, level: str | None = None, avoid: str | None = Query(None, max_length=200)
+) -> StreamingResponse:
     _book_or_404(book_id)
 
     async def events():
-        async for event in reader.tour(book_id, n, fresh):
+        async for event in reader.tour(book_id, n, fresh, level, avoid):
             yield tour_event_json(event)
 
     return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store"})
@@ -245,6 +269,7 @@ async def ask_book(
         question=str(body.get("question") or ""),
         history=[t for t in body.get("history") or [] if isinstance(t, dict)],
         current_scene=body.get("current_scene") if isinstance(body.get("current_scene"), dict) else None,
+        level=normalize(body.get("level") or meta.get("level")),
     )
     if audio:
         req.audio = await audio.read()

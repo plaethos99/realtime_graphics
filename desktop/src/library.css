@@ -84,6 +84,8 @@ select, input, textarea {
 .shelf-head { display: flex; flex-direction: column; gap: 12px; padding: 0 4px; }
 .shelf-head h1 { font-size: 22px; }
 .shelf-actions { display: flex; gap: 8px; }
+.topic { display: flex; gap: 8px; }
+.topic input { flex: 1; min-width: 0; }
 .drop {
   display: flex;
   flex-direction: column;
@@ -179,6 +181,7 @@ body.dragging::after {
 .where { flex: 1; min-width: 0; }
 .where-chapter { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .where div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.where .approach { font-size: 12.5px; font-style: italic; }
 .reader-body { display: flex; min-height: 0; }
 .stage-wrap { position: relative; flex: 1; min-width: 0; margin: 14px; border-radius: 14px; background: var(--stage); overflow: hidden; }
 .stage { position: absolute; inset: 0; }

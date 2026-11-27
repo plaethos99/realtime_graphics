@@ -10,7 +10,7 @@ use settings::Settings;
 use std::sync::Mutex;
 use tauri::{
     ipc::Response,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu},
     tray::TrayIconBuilder,
     AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
@@ -204,7 +204,43 @@ fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> 
     apply_shortcuts(&app, &state, &settings)?;
     settings::save(&app, &settings)?;
     *state.settings.lock().unwrap() = settings.clone();
-    app.emit_to(OVERLAY, "settings-changed", settings).map_err(|e| e.to_string())
+    set_level_menu(&app, &settings.level);
+    // Every window: the overlay, the Library and Settings all follow the level.
+    app.emit("settings-changed", settings).map_err(|e| e.to_string())
+}
+
+/// Explanation levels, as tray ids and labels.
+const LEVELS: [(&str, &str); 4] =
+    [("kindergarten", "Kindergarten"), ("junior", "Junior school"), ("high", "High school"), ("college", "College")];
+
+/// The tray's level items, ticked to match the setting.
+struct LevelMenu(Vec<(String, CheckMenuItem<tauri::Wry>)>);
+
+fn set_level_menu(app: &AppHandle, level: &str) {
+    let handle = app.clone();
+    let level = level.to_string();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(menu) = handle.try_state::<LevelMenu>() {
+            for (id, item) in &menu.0 {
+                let _ = item.set_checked(*id == level);
+            }
+        }
+    });
+}
+
+/// A level picked in the tray: saved like any other setting.
+fn choose_level(app: &AppHandle, level: &str) {
+    let state = app.state::<AppState>();
+    let settings = {
+        let mut current = state.settings.lock().unwrap();
+        current.level = level.to_string();
+        current.clone()
+    };
+    if let Err(e) = settings::save(app, &settings) {
+        eprintln!("could not save the level: {e}");
+    }
+    set_level_menu(app, level);
+    let _ = app.emit("settings-changed", settings);
 }
 
 /// JPEG of the monitor the overlay currently covers.
@@ -381,10 +417,30 @@ pub fn run() {
             let settings_item = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let separator = PredefinedMenuItem::separator(app)?;
+            let mut level_items = Vec::new();
+            for (id, label) in LEVELS {
+                let item = CheckMenuItem::with_id(app, format!("level:{id}"), label, true, current.level == id, None::<&str>)?;
+                level_items.push((id.to_string(), item));
+            }
+            let refs: Vec<&dyn tauri::menu::IsMenuItem<tauri::Wry>> =
+                level_items.iter().map(|(_, item)| item as &dyn tauri::menu::IsMenuItem<tauri::Wry>).collect();
+            let level_menu = Submenu::with_items(app, "Level", true, &refs)?;
             let menu = Menu::with_items(
                 app,
-                &[&ask, &library_item, &separator, &watch_item, &meeting_item, &stop_item, &PredefinedMenuItem::separator(app)?, &settings_item, &quit],
+                &[
+                    &ask,
+                    &library_item,
+                    &level_menu,
+                    &separator,
+                    &watch_item,
+                    &meeting_item,
+                    &stop_item,
+                    &PredefinedMenuItem::separator(app)?,
+                    &settings_item,
+                    &quit,
+                ],
             )?;
+            app.manage(LevelMenu(level_items));
             app.manage(SessionMenu { watch: watch_item.clone(), meeting: meeting_item.clone(), stop: stop_item.clone() });
             let mut tray = TrayIconBuilder::with_id("main")
                 .tooltip("Realtime Graphics")
@@ -404,7 +460,11 @@ pub fn run() {
                     }
                     "settings" => open_settings_window(app),
                     "quit" => app.exit(0),
-                    _ => {}
+                    id => {
+                        if let Some(level) = id.strip_prefix("level:") {
+                            choose_level(app, level);
+                        }
+                    }
                 });
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());

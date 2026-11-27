@@ -13,6 +13,16 @@ export type AskEvent =
   | { type: 'error'; message: string }
   | { type: 'done'; timings: Record<string, number>; mock?: boolean };
 
+/** Who an explanation is for. The proxy adapts words, visuals, maths, humour and voice to it. */
+export type Level = 'kindergarten' | 'junior' | 'high' | 'college';
+
+export const LEVELS: { value: Level; label: string }[] = [
+  { value: 'kindergarten', label: 'Kindergarten' },
+  { value: 'junior', label: 'Junior school' },
+  { value: 'high', label: 'High school' },
+  { value: 'college', label: 'College' },
+];
+
 export interface AskRequest {
   question?: string;
   audio?: Blob;
@@ -21,6 +31,7 @@ export interface AskRequest {
   currentScene?: Scene | null;
   /** A recording session in progress: its recent transcript is added as context. */
   sessionId?: string;
+  level?: Level;
   signal?: AbortSignal;
 }
 
@@ -49,7 +60,7 @@ export interface Health {
 
 // ---- books ----
 
-export type Genre = 'technical' | 'selfhelp' | 'fiction' | 'nonfiction' | 'meeting';
+export type Genre = 'technical' | 'selfhelp' | 'fiction' | 'nonfiction' | 'meeting' | 'topic';
 
 export interface BookPart {
   index: number;
@@ -73,6 +84,8 @@ export interface BookSummary {
   /** The web page or video the book came from. */
   link?: string | null;
   progress: number;
+  /** This book's own level; unset means the reader's level from Settings. */
+  level?: Level | null;
   chapters: number;
   partCount: number;
   added: number;
@@ -88,6 +101,8 @@ export interface Beat {
 }
 
 export type TourEvent =
+  /** How the model chose to teach this part ("zoom: from a city down to one cell"). */
+  | { type: 'approach'; text: string }
   | ({ type: 'beat'; index: number } & Beat)
   | { type: 'recap'; text: string }
   | { type: 'error'; message: string }
@@ -158,7 +173,13 @@ export class ProxyClient {
     const form = new FormData();
     form.set(
       'payload',
-      JSON.stringify({ question: req.question ?? '', history: req.history ?? [], current_scene: req.currentScene ?? null, session_id: req.sessionId ?? null }),
+      JSON.stringify({
+        question: req.question ?? '',
+        history: req.history ?? [],
+        current_scene: req.currentScene ?? null,
+        session_id: req.sessionId ?? null,
+        level: req.level ?? null,
+      }),
     );
     if (req.screenshot) form.set('screenshot', req.screenshot, 'screen.jpg');
     if (req.audio) form.set('audio', req.audio, audioFilename(req.audio.type));
@@ -168,9 +189,9 @@ export class ProxyClient {
     yield* ndjson<AskEvent>(res);
   }
 
-  /** URL of a streamed MP3 for `text`; usable directly as an <audio> src. */
-  ttsUrl(text: string, voice?: string): string {
-    return this.url('tts', { text, voice: voice ?? '', token: this.token });
+  /** URL of a streamed MP3 for `text`; usable directly as an <audio> src. The level sets the pace (and a child's voice for kindergarten). */
+  ttsUrl(text: string, voice?: string, level?: Level): string {
+    return this.url('tts', { text, voice: voice ?? '', level: level ?? '', token: this.token });
   }
 
   // ---- recording sessions (watch mode, meeting mode) ----
@@ -229,7 +250,13 @@ export class ProxyClient {
     return this.json('books', { method: 'POST', body: form });
   }
 
-  updateBook(id: string, changes: Partial<Pick<Book, 'genre' | 'progress' | 'title' | 'author'>>): Promise<Book> {
+  /** Any topic or question, explained from the model's own knowledge; kept in the library like a book. */
+  addTopic(topic: string, level?: Level): Promise<Book> {
+    return this.json('topics', { method: 'POST', body: JSON.stringify({ topic, level: level ?? null }), headers: { 'Content-Type': 'application/json' } });
+  }
+
+  /** `level: ''` goes back to the reader's own level. */
+  updateBook(id: string, changes: Partial<Pick<Book, 'genre' | 'progress' | 'title' | 'author'>> & { level?: Level | '' }): Promise<Book> {
     return this.json(`books/${id}`, { method: 'PATCH', body: JSON.stringify(changes), headers: { 'Content-Type': 'application/json' } });
   }
 
@@ -244,8 +271,13 @@ export class ProxyClient {
   }
 
   /** The narrated walkthrough of one part: beats arrive one by one while the rest is still being written. */
-  async *tour(id: string, part: number, opts: { fresh?: boolean; signal?: AbortSignal } = {}): AsyncGenerator<TourEvent> {
-    const res = await fetch(this.url(`books/${id}/parts/${part}/tour`, { fresh: opts.fresh ? 'true' : '' }), {
+  async *tour(
+    id: string,
+    part: number,
+    opts: { fresh?: boolean; level?: Level; avoid?: string; signal?: AbortSignal } = {},
+  ): AsyncGenerator<TourEvent> {
+    const params = { fresh: opts.fresh ? 'true' : '', level: opts.level ?? '', avoid: opts.avoid ?? '' };
+    const res = await fetch(this.url(`books/${id}/parts/${part}/tour`, params), {
       headers: this.headers(),
       signal: opts.signal,
     });
@@ -258,7 +290,13 @@ export class ProxyClient {
     const form = new FormData();
     form.set(
       'payload',
-      JSON.stringify({ question: req.question ?? '', history: req.history ?? [], current_scene: req.currentScene ?? null, position: req.position }),
+      JSON.stringify({
+        question: req.question ?? '',
+        history: req.history ?? [],
+        current_scene: req.currentScene ?? null,
+        position: req.position,
+        level: req.level ?? null,
+      }),
     );
     if (req.audio) form.set('audio', req.audio, audioFilename(req.audio.type));
     const res = await fetch(this.url(`books/${id}/ask`), { method: 'POST', body: form, headers: this.headers(), signal: req.signal });

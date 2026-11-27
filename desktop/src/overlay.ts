@@ -237,6 +237,7 @@ async function ask(q: { question?: string; audio?: Blob; shot: Blob | null }): P
       history,
       currentScene: overlay.current,
       sessionId: session?.id,
+      level: settings.level,
     })) {
       switch (ev.type) {
         case 'transcript':
@@ -246,7 +247,7 @@ async function ask(q: { question?: string; audio?: Blob; shot: Blob | null }): P
         case 'say':
           say = ev.text;
           showCaption(ev.text);
-          if (settings.speak) speech.enqueue(client.ttsUrl(ev.text, settings.voice || undefined));
+          if (settings.speak) speech.enqueue(client.ttsUrl(ev.text, settings.voice || undefined, settings.level));
           break;
         case 'scene':
           show(ev.scene);
@@ -392,7 +393,7 @@ async function stopSession(): Promise<void> {
     if (result.scene) show(result.scene);
     if (result.say) {
       showCaption(result.say);
-      if (settings.speak) speech.enqueue(client.ttsUrl(result.say, settings.voice || undefined));
+      if (settings.speak) speech.enqueue(client.ttsUrl(result.say, settings.voice || undefined, settings.level));
     }
     if (recapBook) {
       showRec('done', `Saved: ${result.title}`, 'Animated recap and transcript are in the Library', 'Open recap');

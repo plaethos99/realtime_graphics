@@ -20,10 +20,11 @@ import zipfile
 from collections import Counter
 from pathlib import Path
 
+from ..levels import DEFAULT_LEVEL, LEVELS, normalize
 from .formats import Chapter, ParsedBook, cbz_images, drop_front_matter
 
 PART_CHARS = 16_000  # one walkthrough covers at most this much text
-GENRES = ("technical", "selfhelp", "fiction", "nonfiction", "meeting")
+GENRES = ("technical", "selfhelp", "fiction", "nonfiction", "meeting", "topic")
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP = set(
     "the a an and or of to in is it that this was for on with as be by at are from his her he she they "
@@ -110,6 +111,13 @@ class Library:
         self._write_meta(digest, meta)
         return {**self.get(digest), "new": True}
 
+    def add_topic(self, topic: str) -> dict:
+        """A topic or question to teach from the model's own knowledge, kept as a book with one part."""
+        book = ParsedBook(title=topic, author="", format="topic", chapters=[Chapter(title=topic, text=f"Topic to teach: {topic}")])
+        meta = self.add(book, None, "topic.txt")
+        meta.pop("new", None)
+        return self.update(meta["id"], genre="topic")
+
     # ---------- reading ----------
 
     def _meta_path(self, book_id: str) -> Path:
@@ -131,7 +139,7 @@ class Library:
         tours = self.root / book_id / "tours"
         for n, part in enumerate(meta["parts"]):
             part["index"] = n
-            part["toured"] = (tours / f"{n}.json").exists()
+            part["toured"] = any(tours.glob(f"{n}-*.json"))
         return meta
 
     def list(self) -> list[dict]:
@@ -151,6 +159,8 @@ class Library:
             for key in ("genre", "progress", "title", "author"):
                 if changes.get(key) is not None:
                     meta[key] = changes[key]
+            if changes.get("level") is not None:  # "" goes back to the reader's own level
+                meta["level"] = changes["level"] if changes["level"] in LEVELS else None
             if meta["genre"] not in GENRES:
                 meta["genre"] = "nonfiction"
             meta["progress"] = max(0, min(len(meta["parts"]) - 1, int(meta["progress"])))
@@ -200,21 +210,35 @@ class Library:
 
     # ---------- tours and recaps ----------
 
-    def tour(self, book_id: str, n: int) -> dict | None:
-        path = self.root / book_id / "tours" / f"{n}.json"
+    # Each level has its own walkthrough of a part: tours/<n>-<level>.json.
+
+    def _tour_path(self, book_id: str, n: int, level: str) -> Path:
+        return self.root / book_id / "tours" / f"{n}-{normalize(level)}.json"
+
+    def tour(self, book_id: str, n: int, level: str = DEFAULT_LEVEL) -> dict | None:
+        path = self._tour_path(book_id, n, level)
         return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
-    def save_tour(self, book_id: str, n: int, tour: dict) -> None:
-        path = self.root / book_id / "tours" / f"{n}.json"
-        path.write_text(json.dumps(tour, ensure_ascii=False), encoding="utf-8")
+    def save_tour(self, book_id: str, n: int, tour: dict, level: str = DEFAULT_LEVEL) -> None:
+        self._tour_path(book_id, n, level).write_text(json.dumps(tour, ensure_ascii=False), encoding="utf-8")
 
-    def recaps(self, book_id: str, before: int, limit: int = 14) -> list[tuple[int, str]]:
-        """Recaps of the parts before `before` that have been read, the latest ones last."""
+    def recaps(self, book_id: str, before: int, limit: int = 14, level: str = DEFAULT_LEVEL) -> list[tuple[int, str]]:
+        """Recaps of the parts before `before` that have been read (at any level), the latest ones last."""
+        tours = self.root / book_id / "tours"
         found = []
         for n in range(before):
-            tour = self.tour(book_id, n)
-            if tour and tour.get("recap"):
-                found.append((n, tour["recap"]))
+            # This level's own recap first, then any other level's, then one saved before levels existed.
+            paths = [self._tour_path(book_id, n, level), *sorted(tours.glob(f"{n}-*.json")), tours / f"{n}.json"]
+            for path in paths:
+                if not path.exists():
+                    continue
+                try:
+                    recap = json.loads(path.read_text(encoding="utf-8")).get("recap")
+                except (OSError, json.JSONDecodeError):
+                    continue
+                if recap:
+                    found.append((n, recap))
+                    break
         return found[-limit:]
 
     # ---------- search ----------

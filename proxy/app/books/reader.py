@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 
 from ..config import Settings
 from ..pipeline import parse_json_object
+from ..levels import DEFAULT_LEVEL, LEVEL_INFO, director_guide, level_guide, normalize
 from ..prompt import SCENE_SPEC, STAGING_GUIDE, build_repair_messages
 from ..scene import to_client, validate_scene
 from ..services import DeepSeekLLM, prepare_image
@@ -19,7 +20,7 @@ from .library import GENRES, Library
 log = logging.getLogger("rtg.books")
 
 # Bump when walkthroughs change enough that saved ones should be made again.
-TOUR_STYLE = 2
+TOUR_STYLE = 3
 
 GENRE_GUIDE = {
     "technical": (
@@ -50,29 +51,58 @@ GENRE_GUIDE = {
         "Non-fiction. Stage what happened or how it works: the people, places, buildings, vehicles and objects involved, "
         "with arrows for cause and movement. \"plot\" for data and trends."
     ),
+    "topic": (
+        "A topic or question to teach from your own knowledge; there is no source text. If it is a question, answer "
+        "it. Teach what is actually true and established; say so when something is uncertain or still debated. Use "
+        "real names, numbers and examples. Maths and science get worked examples, graphs and 3D models; history and "
+        "society get the people, places and objects involved."
+    ),
 }
 
 
-def tour_prompt(genre: str) -> str:
+def tour_prompt(genre: str, level: str = DEFAULT_LEVEL, avoid: str | None = None) -> str:
+    info = LEVEL_INFO[normalize(level)]
+    if genre == "topic":
+        intro = (
+            "You are Clicky, a visual tutor. You get a topic or a question and teach it from your own knowledge as a\n"
+            "narrated visual walkthrough: a sequence of beats. Each beat is a spoken explanation plus one visual drawn\n"
+            "on a card while it is spoken."
+        )
+        count = "4 to 8 beats that build the idea up in the order a learner needs it. Cover what matters; don't pad."
+        grounding = "grounded in the topic's real names, terms and numbers"
+    else:
+        intro = (
+            "You are Clicky, a visual tutor reading a book with the user. You get one part of the book at a time and\n"
+            "turn it into a narrated visual walkthrough: a sequence of beats in the book's order. Each beat is a spoken\n"
+            "explanation plus one visual drawn on a card while it is spoken."
+        )
+        count = "3 to 6 beats that together cover the part's important content, in order. Don't skip key points; don't pad."
+        grounding = "grounded in the book's own names, terms, numbers and formulas"
     return f"""\
-You are Clicky, a visual tutor reading a book with the user. You get one part of the book at a time and
-turn it into a narrated visual walkthrough: a sequence of beats in the book's order. Each beat is a spoken
-explanation plus one visual drawn on a card while it is spoken.
+{intro}
 
 Reply with exactly one json object:
-{{"recap": "...", "beats": [{{"say": "...", "scene": {{...}}}}, ...]}}
+{{"approach": "...", "recap": "...", "beats": [{{"say": "...", "scene": {{...}}}}, ...]}}
 
-- "recap" first: 2-3 sentences of what this part covers, so later parts can build on it.
-- 3 to 6 beats that together cover the part's important content, in order. Don't skip key points; don't pad.
-- "say": 2-4 sentences, at most 70 words, read aloud: plain words, no markdown, no LaTeX, math in words.
+- "approach" first: the way of teaching you chose and how you'll use it, in one short line
+  ("zoom: from a whole city down to one cell").
+- "recap": 2-3 sentences of what this covers, so later parts can build on it.
+- {count}
+- "say": 2-4 sentences, at most {info.beat_words} words, read aloud: plain words, no markdown, no LaTeX, math in words.
   Explain rather than list: what it means, why it matters, how it works, what happens and why.
-- "scene": one idea per beat, grounded in the book's own names, terms, numbers and formulas. Every scene has
-  a short "title". There is no screen here, so no "placement" or "pointers".
+- "scene": one idea per beat, {grounding}. Every scene has a short "title". There is no screen here,
+  so no "placement" or "pointers".
+- {info.ending}
 - This is a 3D presentation. Most beats (at least 3 in every 4) use a "3d" panel with real objects. Use "plot",
   "plot3d" or "steps" only when the content truly is a graph, a formula or a list of actions. Use "diagram" only as
   a last resort: boxes and arrows are not a presentation.
 - Each beat is a different scene; don't repeat the same objects in the same places.
 - Limits per scene: 30 diagram elements, 5 steps, 40 3D objects, 20 plot items.
+
+{level_guide(level)}
+Where the level and the rules above differ, the level wins.
+
+{director_guide(avoid)}
 
 {GENRE_GUIDE.get(genre, GENRE_GUIDE["nonfiction"])}
 
@@ -163,6 +193,7 @@ class BeatStream:
 
 
 RECAP_RE = re.compile(r'"recap"\s*:\s*"((?:[^"\\]|\\.)*)"', re.S)
+APPROACH_RE = re.compile(r'"approach"\s*:\s*"((?:[^"\\]|\\.)*)"', re.S)
 
 
 def _sample(library: Library, meta: dict, chars: int = 6000) -> str:
@@ -206,7 +237,10 @@ class BookReader:
         better_title = title if title and weak else None
         return self.library.update(meta["id"], genre=genre, title=better_title, author=author if author and not meta["author"] else None)
 
-    def _messages(self, meta: dict, n: int) -> list[dict]:
+    def _messages(self, meta: dict, n: int, level: str = DEFAULT_LEVEL, avoid: str | None = None) -> list[dict]:
+        system = {"role": "system", "content": tour_prompt(meta["genre"], level, avoid)}
+        if meta["genre"] == "topic":
+            return [system, {"role": "user", "content": f'Topic or question to teach: "{meta["title"]}"'}]
         part = meta["parts"][n]
         position = f'Part {n + 1} of {len(meta["parts"])}: chapter "{part["chapterTitle"]}"'
         if part.get("start") is not None:
@@ -214,7 +248,7 @@ class BookReader:
         if part["title"] != part["chapterTitle"]:
             position += f' ({part["title"]})'
         lines = [f'Book: "{meta["title"]}"' + (f' by {meta["author"]}' if meta["author"] else "") + f'. Genre: {meta["genre"]}.', position]
-        recaps = self.library.recaps(meta["id"], n)
+        recaps = self.library.recaps(meta["id"], n, level=level)
         if recaps:
             lines.append("What earlier parts covered:\n" + "\n".join(f"- Part {i + 1}: {r}" for i, r in recaps))
         content: list[dict] = []
@@ -227,7 +261,7 @@ class BookReader:
         else:
             lines.append("Text of this part:\n<<<\n" + self.library.part_text(meta["id"], n) + "\n>>>")
             content.append({"type": "text", "text": "\n\n".join(lines)})
-        return [{"role": "system", "content": tour_prompt(meta["genre"])}, {"role": "user", "content": content}]
+        return [system, {"role": "user", "content": content}]
 
     async def _beat(self, raw: dict | None) -> dict | None:
         if not raw or not isinstance(raw.get("say"), str) or not raw["say"].strip():
@@ -247,18 +281,24 @@ class BookReader:
                 scene = None
         return {"say": raw["say"].strip(), "scene": to_client(scene, None, None) if scene else None}
 
-    async def tour(self, book_id: str, n: int, fresh: bool = False) -> AsyncIterator[dict]:
+    async def tour(
+        self, book_id: str, n: int, fresh: bool = False, level: str | None = None, avoid: str | None = None
+    ) -> AsyncIterator[dict]:
+        """Stream a part's walkthrough for one level; `avoid` asks for a different approach than that one."""
         t0 = time.perf_counter()
         try:
             meta = self.library.get(book_id)
             if not 0 <= n < len(meta["parts"]):
                 yield {"type": "error", "message": f"This book has no part {n + 1}."}
                 return
-            # One generation per part at a time; a second request waits and then reads the cache.
-            lock = self._running.setdefault((book_id, n), asyncio.Lock())
+            level = normalize(level or meta.get("level"))
+            # One generation per part and level at a time; a second request waits and then reads the cache.
+            lock = self._running.setdefault((book_id, n, level), asyncio.Lock())
             async with lock:
-                cached = None if fresh else self.library.tour(book_id, n)
+                cached = None if fresh else self.library.tour(book_id, n, level)
                 if cached and cached.get("style") == TOUR_STYLE:
+                    if cached.get("approach"):
+                        yield {"type": "approach", "text": cached["approach"]}
                     for i, beat in enumerate(cached["beats"]):
                         yield {"type": "beat", "index": i, **beat}
                     yield {"type": "recap", "text": cached.get("recap", "")}
@@ -269,12 +309,17 @@ class BookReader:
                         yield event
                     return
 
-                messages = await asyncio.to_thread(self._messages, meta, n)
+                messages = await asyncio.to_thread(self._messages, meta, n, level, avoid)
                 stream = BeatStream()
                 beats: list[dict] = []
                 first = None
+                approach = None
                 async for piece in self.llm.stream(messages, max_tokens=self.settings.book_max_tokens):
-                    for raw in stream.feed(piece):
+                    found = stream.feed(piece)
+                    if approach is None and (m := APPROACH_RE.search(stream.buf)):
+                        approach = json.loads(f'"{m.group(1)}"').strip()
+                        yield {"type": "approach", "text": approach}
+                    for raw in found:
                         beat = await self._beat(parse_json_object(raw))
                         if beat:
                             first = first or round((time.perf_counter() - t0) * 1000)
@@ -300,7 +345,8 @@ class BookReader:
                     yield {"type": "error", "message": "The model didn't return a walkthrough for this part. Try again."}
                     return
                 recap = reply.get("recap") if isinstance(reply.get("recap"), str) else " ".join(b["say"] for b in beats)[:600]
-                self.library.save_tour(book_id, n, {"beats": beats, "recap": recap, "created": time.time(), "style": TOUR_STYLE})
+                tour = {"beats": beats, "recap": recap, "approach": approach, "created": time.time(), "style": TOUR_STYLE}
+                self.library.save_tour(book_id, n, tour, level)
                 yield {"type": "recap", "text": recap}
                 yield {"type": "done", "timings": {"first_beat": first, "total": round((time.perf_counter() - t0) * 1000)}}
         except Exception as e:
@@ -321,6 +367,13 @@ class BookReader:
     def question_context(self, book_id: str, question: str, position: int) -> str:
         """Book excerpts and recaps for answering a question; fiction is limited to what has been read."""
         meta = self.library.get(book_id)
+        if meta["genre"] == "topic":
+            recaps = self.library.recaps(book_id, 1)
+            covered = f"\n\nWhat the walkthrough covered: {recaps[0][1]}" if recaps else ""
+            return (
+                f'The user is learning about "{meta["title"]}". Answer their question from your own knowledge, '
+                f"building on that topic.{covered}\n\nThere is no screenshot: omit placement and pointers."
+            )
         fiction = meta["genre"] == "fiction"
         upto = position if fiction else None
         hits = self.library.search(book_id, question, upto=upto, k=6)

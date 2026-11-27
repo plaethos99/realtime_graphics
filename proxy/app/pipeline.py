@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
 
 from .config import EXAMPLES_DIR, Settings
+from .levels import DEFAULT_LEVEL
 from .prompt import build_messages, build_repair_messages
 from .scene import to_client, validate_scene
 from .services import DeepSeekLLM, GroqSTT, prepare_image
@@ -30,6 +31,7 @@ class AskInput:
     current_scene: dict | None = None
     context: str | None = None  # e.g. excerpts of the book being read
     context_builder: Callable[[str], str] | None = None  # builds context from the transcribed question
+    level: str = DEFAULT_LEVEL  # who the answer is for, kindergarten to college
 
 
 def extract_say(buffer: str) -> str | None:
@@ -203,7 +205,7 @@ class AskPipeline:
                     prepare_image, req.image, self.settings.max_image_width
                 )
             current = scene_to_pixels(req.current_scene, image_w, image_h) if req.current_scene else None
-            messages = build_messages(question, image_b64, image_w, image_h, req.history, current, req.context)
+            messages = build_messages(question, image_b64, image_w, image_h, req.history, current, req.context, req.level)
 
             buffer, said = "", False
             t_llm = time.perf_counter()

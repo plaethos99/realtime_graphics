@@ -117,6 +117,18 @@ recap of how the meeting went. Questions asked during the meeting use what was s
 - "Others" is everyone heard through the computer; people aren't told apart yet.
 - Running the app again with `--watch`, `--meeting` or `--stop-recording` controls recording from scripts or shortcuts.
 
+**Levels.** Tray → **Level** (or **Settings…**) picks who explanations are for: **Kindergarten**, **Junior school**,
+**High school** or **College** (the default). The level sets the words, the visuals, the maths, the humour, the voice
+(Kindergarten uses a child's voice and a slower pace) and how each walkthrough ends: a "can you find…?" for small
+children, a practice question at high school, a harder case at college. Each book in the Library can also have its own
+level. Before writing, the model picks a teaching approach (an analogy, a story, a zoom from big to small, an
+experiment, a myth-buster, a worked example, a timeline, a comparison, or a ladder for hard ideas); the reader shows it
+under the title, and **Explain it differently** asks for a new walkthrough with another approach.
+
+**Explain any topic.** Type a topic or a question in the Library's **Explain any topic** box ("How does the heart pump
+blood?", "Why is the sky blue?"). It's taught from the model's own knowledge as a walkthrough at your level, kept on
+the shelf like a book, and you can ask follow-up questions.
+
 Clicks pass through the overlay to your apps, except over the card. The mic stays open for a minute after each
 question so the next one doesn't lose its first words, then closes.
 
@@ -144,6 +156,9 @@ full graphic arrived after 2.9–5 s. Set `DEEPSEEK_THINKING=1` if you want more
 | `GET /books/{id}/parts/{n}/text` | The part's plain text. |
 | `POST /books/{id}/ask` | Like `/ask` (typed or spoken), answered from the book; `payload.position` is the current part. |
 | `POST /books` with `url` | A web page, a book file, or a video link (captions or transcribed audio). |
+| `POST /topics` | JSON `{topic, level?}`: any topic or question, kept as a one-part book taught from the model's knowledge. |
+| `level` on `/ask`, `/books/{id}/ask` (`payload.level`), `/tour` and `/tts` (`?level=`) | `kindergarten`, `junior`, `high` or `college` (default). On `/tts` it sets the pace, and a child's voice for kindergarten. |
+| `/tour?avoid=` | Regenerate with a different teaching approach than the one given ("Explain it differently"). Tour events include `approach`. |
 | `POST /sessions` | JSON `{mode: "watch" \| "meeting"}` → `{id}`. Starts a recording session. |
 | `POST /sessions/{id}/audio` | Multipart `audio` (WAV chunk), `source` (`mic` / `system`), `offset` seconds. Returns the transcribed lines. |
 | `POST /sessions/{id}/frame` | Multipart `image`, `offset`. Screen frames for the summary (watch mode). |

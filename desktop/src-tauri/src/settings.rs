@@ -15,6 +15,8 @@ pub struct Settings {
     pub speak: bool,
     /// edge-tts voice name; empty uses the proxy's default.
     pub voice: String,
+    /// Who explanations are for: "kindergarten", "junior", "high" or "college".
+    pub level: String,
 }
 
 impl Default for Settings {
@@ -26,6 +28,7 @@ impl Default for Settings {
             type_shortcut: "CommandOrControl+Shift+K".into(),
             speak: true,
             voice: String::new(),
+            level: "college".into(),
         }
     }
 }
