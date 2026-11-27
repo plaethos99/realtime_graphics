@@ -1,6 +1,7 @@
 import { drawElements } from './diagram';
 import { richEl } from './math';
 import { drawPlot } from './plot';
+import { attachExplore2D, type ExploreHooks } from './explore';
 import { createPlot3DView } from './plot3d';
 import { drawPointers } from './pointers';
 import { SVG_NS } from './svg';
@@ -14,6 +15,8 @@ export interface OverlayOptions {
   onClose?: () => void;
   /** "beside" (default) puts the card next to what it explains; "center" centres it (reading views). */
   layout?: 'beside' | 'center';
+  /** What happens when the learner clicks things in the picture (see explore.ts). */
+  explore?: ExploreHooks;
 }
 
 const MARGIN = 16;
@@ -133,6 +136,7 @@ export class Overlay {
     this.card = card;
     this.enableDrag(card, head);
 
+    attachExplore2D(card, this.options.explore ?? {});
     if (panel?.type === 'diagram') this.renderDiagram(body, panel);
     else if (panel?.type === 'steps') this.renderSteps(card, body, panel);
     else if (panel?.type === '3d') this.render3D(body, panel);
@@ -212,7 +216,9 @@ export class Overlay {
     body.appendChild(stage);
     body.appendChild(el('div', 'rtg-hint', 'Drag to rotate · scroll to zoom'));
     const view: ThreeView =
-      panel.type === 'plot3d' ? createPlot3DView(stage, panel, this.animate) : createThreeView(stage, panel, this.animate);
+      panel.type === 'plot3d'
+        ? createPlot3DView(stage, panel, this.animate)
+        : createThreeView(stage, panel, this.animate, this.options.explore);
     this.disposePanel = () => view.dispose();
   }
 

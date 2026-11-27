@@ -16,6 +16,8 @@ export interface BoxEl {
   h: number;
   label?: string;
   color?: Color;
+  /** Said when the learner clicks it. */
+  info?: string;
 }
 
 export interface CircleEl {
@@ -26,6 +28,7 @@ export interface CircleEl {
   r: number;
   label?: string;
   color?: Color;
+  info?: string;
 }
 
 export interface TextEl {
@@ -97,6 +100,10 @@ export interface Obj3D {
   points?: number[][];
   /** plastic (default), matte, metal, glass, rubber, wood or glow. */
   material?: string;
+  /** For exploring: what it is, the line said when it's tapped, and how "Make it move" moves it. */
+  name?: string;
+  info?: string;
+  motion?: 'spin' | 'pulse' | 'bob' | 'drive' | 'orbit' | 'swing' | string;
   position?: Vec3;
   rotation?: Vec3; // degrees
   scale?: Vec3;
@@ -118,6 +125,15 @@ export interface Arrow3D {
   label?: string;
 }
 
+/** A question the learner answers by tapping an object. */
+export interface Quiz3D {
+  ask: string;
+  /** Ids of the objects that are right. */
+  answer: string[];
+  hint?: string;
+  praise?: string;
+}
+
 export interface ThreePanel {
   type: '3d';
   objects: Obj3D[];
@@ -125,6 +141,7 @@ export interface ThreePanel {
   arrows?: Arrow3D[];
   camera?: { position: Vec3; target?: Vec3 };
   autoRotate?: boolean;
+  quiz?: Quiz3D;
 }
 
 // ---- math plots. Math coordinates: y (2D) or z (3D) grows UP. Formulas are strings, see expr.ts. ----

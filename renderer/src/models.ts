@@ -101,12 +101,15 @@ interface Place {
   s?: V3;
   k?: MaterialKind;
   flat?: boolean;
+  /** Part name, shown when the learner clicks this piece ("wheel", "nose cone"). */
+  n?: string;
 }
 
-function P(geometry: THREE.BufferGeometry | null, color: string, { p, r, s, k, flat }: Place = {}): THREE.Mesh {
+function P(geometry: THREE.BufferGeometry | null, color: string, { p, r, s, k, flat, n }: Place = {}): THREE.Mesh {
   const material = materialFor(color, k);
   if (flat) material.flatShading = true;
   const mesh = new THREE.Mesh(geometry ?? new THREE.BufferGeometry(), material);
+  if (n) mesh.userData.part = n;
   if (p) mesh.position.set(...p);
   if (r) mesh.rotation.set(r[0] * DEG, r[1] * DEG, r[2] * DEG);
   if (s) mesh.scale.set(...s);
@@ -121,11 +124,11 @@ const ring = (R: number, t: number) => new THREE.TorusGeometry(R, t, 16, 48);
 const pill = (r: number, l: number) => new THREE.CapsuleGeometry(r, l, 8, 20);
 
 /** A cylinder stretched between two points: bonds, ropes, legs. */
-function rod(a: V3, b: V3, r: number, color: string, k?: MaterialKind): THREE.Mesh {
+function rod(a: V3, b: V3, r: number, color: string, k?: MaterialKind, n?: string): THREE.Mesh {
   const from = new THREE.Vector3(...a);
   const to = new THREE.Vector3(...b);
   const dir = to.clone().sub(from);
-  const mesh = P(cyl(r, r, dir.length(), 12), color, { k });
+  const mesh = P(cyl(r, r, dir.length(), 12), color, { k, n });
   mesh.position.copy(from.addScaledVector(dir, 0.5));
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
   return mesh;
@@ -237,8 +240,8 @@ function bubbleShape(): THREE.Shape {
 }
 
 const wheel = (x: number, z: number, r = 0.2): THREE.Object3D[] => [
-  P(cyl(r, r, 0.14), '#26262a', { p: [x, r, z], r: [90, 0, 0], k: 'rubber' }),
-  P(cyl(r * 0.5, r * 0.5, 0.15), STEEL, { p: [x, r, z], r: [90, 0, 0], k: 'metal' }),
+  P(cyl(r, r, 0.14), '#26262a', { p: [x, r, z], r: [90, 0, 0], k: 'rubber', n: 'tyre' }),
+  P(cyl(r * 0.5, r * 0.5, 0.15), STEEL, { p: [x, r, z], r: [90, 0, 0], k: 'metal', n: 'wheel hub' }),
 ];
 
 // ---------- the kit. Each one faces +Z with Y up; sizes are arbitrary because buildModel normalises them. ----------
@@ -246,28 +249,28 @@ const wheel = (x: number, z: number, r = 0.2): THREE.Object3D[] => [
 const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
   // people and bodies
   person: (c = BLUE) => [
-    P(pill(0.09, 0.5), DARK, { p: [-0.12, 0.34, 0] }),
-    P(pill(0.09, 0.5), DARK, { p: [0.12, 0.34, 0] }),
-    P(pill(0.21, 0.34), c, { p: [0, 0.95, 0] }),
-    P(pill(0.065, 0.46), c, { p: [-0.3, 0.96, 0], r: [0, 0, -10] }),
-    P(pill(0.065, 0.46), c, { p: [0.3, 0.96, 0], r: [0, 0, 10] }),
-    P(ball(0.07), SKIN, { p: [-0.35, 0.66, 0] }),
-    P(ball(0.07), SKIN, { p: [0.35, 0.66, 0] }),
-    P(ball(0.18), SKIN, { p: [0, 1.53, 0] }),
-    P(new THREE.SphereGeometry(0.19, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.48), '#4a3323', { p: [0, 1.55, -0.02], r: [-14, 0, 0] }),
+    P(pill(0.09, 0.5), DARK, { n: 'leg', p: [-0.12, 0.34, 0] }),
+    P(pill(0.09, 0.5), DARK, { n: 'leg', p: [0.12, 0.34, 0] }),
+    P(pill(0.21, 0.34), c, { n: 'body', p: [0, 0.95, 0] }),
+    P(pill(0.065, 0.46), c, { n: 'arm', p: [-0.3, 0.96, 0], r: [0, 0, -10] }),
+    P(pill(0.065, 0.46), c, { n: 'arm', p: [0.3, 0.96, 0], r: [0, 0, 10] }),
+    P(ball(0.07), SKIN, { n: 'hand', p: [-0.35, 0.66, 0] }),
+    P(ball(0.07), SKIN, { n: 'hand', p: [0.35, 0.66, 0] }),
+    P(ball(0.18), SKIN, { n: 'head', p: [0, 1.53, 0] }),
+    P(new THREE.SphereGeometry(0.19, 32, 20, 0, Math.PI * 2, 0, Math.PI * 0.48), '#4a3323', { n: 'hair', p: [0, 1.55, -0.02], r: [-14, 0, 0] }),
   ],
   robot: (c = '#b9c0c9') => [
-    P(box(0.2, 0.46, 0.26), DARK, { p: [-0.17, 0.23, 0] }),
-    P(box(0.2, 0.46, 0.26), DARK, { p: [0.17, 0.23, 0] }),
-    P(box(0.7, 0.62, 0.42), c, { p: [0, 0.78, 0], k: 'metal' }),
-    P(box(0.34, 0.2, 0.03), SCREEN, { p: [0, 0.82, 0.215], k: 'glow' }),
-    P(pill(0.07, 0.4), c, { p: [-0.46, 0.8, 0], k: 'metal' }),
-    P(pill(0.07, 0.4), c, { p: [0.46, 0.8, 0], k: 'metal' }),
-    P(box(0.56, 0.4, 0.42), c, { p: [0, 1.36, 0], k: 'metal' }),
-    P(ball(0.065), SCREEN, { p: [-0.13, 1.4, 0.21], k: 'glow' }),
-    P(ball(0.065), SCREEN, { p: [0.13, 1.4, 0.21], k: 'glow' }),
+    P(box(0.2, 0.46, 0.26), DARK, { n: 'leg', p: [-0.17, 0.23, 0] }),
+    P(box(0.2, 0.46, 0.26), DARK, { n: 'leg', p: [0.17, 0.23, 0] }),
+    P(box(0.7, 0.62, 0.42), c, { n: 'body', p: [0, 0.78, 0], k: 'metal' }),
+    P(box(0.34, 0.2, 0.03), SCREEN, { n: 'chest screen', p: [0, 0.82, 0.215], k: 'glow' }),
+    P(pill(0.07, 0.4), c, { n: 'arm', p: [-0.46, 0.8, 0], k: 'metal' }),
+    P(pill(0.07, 0.4), c, { n: 'arm', p: [0.46, 0.8, 0], k: 'metal' }),
+    P(box(0.56, 0.4, 0.42), c, { n: 'head', p: [0, 1.36, 0], k: 'metal' }),
+    P(ball(0.065), SCREEN, { n: 'eye', p: [-0.13, 1.4, 0.21], k: 'glow' }),
+    P(ball(0.065), SCREEN, { n: 'eye', p: [0.13, 1.4, 0.21], k: 'glow' }),
     P(box(0.24, 0.04, 0.02), DARK, { p: [0, 1.26, 0.215] }),
-    P(cyl(0.015, 0.015, 0.2), DARK, { p: [0, 1.65, 0] }),
+    P(cyl(0.015, 0.015, 0.2), DARK, { n: 'antenna', p: [0, 1.65, 0] }),
     P(ball(0.05), RED, { p: [0, 1.77, 0], k: 'glow' }),
   ],
   heart: (c = RED) => [P(extrudeGeometry(heartShape(), 0.45), c)],
@@ -289,29 +292,29 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
   },
   eye: (c = '#4f86df') => [
     P(ball(0.7), WHITE),
-    P(new THREE.SphereGeometry(0.705, 32, 12, 0, Math.PI * 2, 0, 0.5), c, { r: [90, 0, 0] }),
-    P(new THREE.SphereGeometry(0.71, 32, 12, 0, Math.PI * 2, 0, 0.24), '#15151a', { r: [90, 0, 0] }),
+    P(new THREE.SphereGeometry(0.705, 32, 12, 0, Math.PI * 2, 0, 0.5), c, { n: 'iris', r: [90, 0, 0] }),
+    P(new THREE.SphereGeometry(0.71, 32, 12, 0, Math.PI * 2, 0, 0.24), '#15151a', { n: 'pupil', r: [90, 0, 0] }),
     P(ball(0.05), '#ffffff', { p: [0.12, 0.13, 0.69], k: 'glow' }),
   ],
 
   // nature
   tree: (c = LEAF) => [
-    P(cyl(0.09, 0.16, 0.8), WOODY, { p: [0, 0.4, 0], k: 'wood' }),
-    P(ball(0.5), c, { p: [0, 1.2, 0], k: 'matte' }),
-    P(ball(0.34), c, { p: [0.34, 0.95, 0.1], k: 'matte' }),
-    P(ball(0.36), c, { p: [-0.32, 1, -0.06], k: 'matte' }),
-    P(ball(0.3), c, { p: [0, 0.98, 0.32], k: 'matte' }),
+    P(cyl(0.09, 0.16, 0.8), WOODY, { n: 'trunk', p: [0, 0.4, 0], k: 'wood' }),
+    P(ball(0.5), c, { n: 'leaves', p: [0, 1.2, 0], k: 'matte' }),
+    P(ball(0.34), c, { n: 'leaves', p: [0.34, 0.95, 0.1], k: 'matte' }),
+    P(ball(0.36), c, { n: 'leaves', p: [-0.32, 1, -0.06], k: 'matte' }),
+    P(ball(0.3), c, { n: 'leaves', p: [0, 0.98, 0.32], k: 'matte' }),
   ],
   plant: (c = LEAF) => [
-    P(cyl(0.3, 0.22, 0.4), '#b5623e', { p: [0, 0.2, 0], k: 'matte' }),
-    P(cyl(0.27, 0.27, 0.02), '#4a3323', { p: [0, 0.4, 0], k: 'matte' }),
-    P(cyl(0.022, 0.03, 0.5), c, { p: [0, 0.64, 0] }),
-    P(ball(0.17), c, { p: [-0.17, 0.88, 0], s: [1.25, 0.28, 0.65], r: [0, 0, 24] }),
-    P(ball(0.17), c, { p: [0.17, 0.96, 0], s: [1.25, 0.28, 0.65], r: [0, 0, -24] }),
+    P(cyl(0.3, 0.22, 0.4), '#b5623e', { n: 'pot', p: [0, 0.2, 0], k: 'matte' }),
+    P(cyl(0.27, 0.27, 0.02), '#4a3323', { n: 'soil', p: [0, 0.4, 0], k: 'matte' }),
+    P(cyl(0.022, 0.03, 0.5), c, { n: 'stem', p: [0, 0.64, 0] }),
+    P(ball(0.17), c, { n: 'leaf', p: [-0.17, 0.88, 0], s: [1.25, 0.28, 0.65], r: [0, 0, 24] }),
+    P(ball(0.17), c, { n: 'leaf', p: [0.17, 0.96, 0], s: [1.25, 0.28, 0.65], r: [0, 0, -24] }),
   ],
   mountain: (c = '#8b8d93') => [
     P(cone(1, 1.5, 7), c, { p: [0, 0.75, 0], flat: true, k: 'matte' }),
-    P(cone(0.36, 0.54, 7), WHITE, { p: [0, 1.235, 0], flat: true, k: 'matte' }),
+    P(cone(0.36, 0.54, 7), WHITE, { n: 'snowy peak', p: [0, 1.235, 0], flat: true, k: 'matte' }),
     P(cone(0.62, 0.85, 6), '#74767c', { p: [0.95, 0.425, 0.25], flat: true, k: 'matte' }),
   ],
   sun: (c = '#f6c343') => [
@@ -335,7 +338,7 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
   },
   planet: (c = '#d9a066') => [
     P(ball(0.6), c, { k: 'matte' }),
-    P(new THREE.TorusGeometry(0.92, 0.09, 8, 64), '#c9b89a', { r: [72, 12, 0], s: [1, 1, 0.12], k: 'matte' }),
+    P(new THREE.TorusGeometry(0.92, 0.09, 8, 64), '#c9b89a', { n: 'rings', r: [72, 12, 0], s: [1, 1, 0.12], k: 'matte' }),
   ],
   flame: (c = FIRE) => [
     P(latheGeometry([[0, 0], [0.32, 0.22], [0.36, 0.5], [0.2, 0.95], [0, 1.4]]), c, { k: 'glow' }),
@@ -346,12 +349,12 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
 
   // buildings and places
   house: (c = '#e6d3b3') => [
-    P(box(1.5, 0.95, 1.2), c, { p: [0, 0.475, 0], k: 'matte' }),
-    P(cone(1.22, 0.75, 4), '#b5533c', { p: [0, 1.32, 0], r: [0, 45, 0], s: [1, 1, 0.84], flat: true }),
-    P(box(0.28, 0.56, 0.05), '#7a4b2b', { p: [0, 0.28, 0.61], k: 'wood' }),
-    P(box(0.28, 0.28, 0.04), GLASS, { p: [-0.48, 0.56, 0.61] }),
-    P(box(0.28, 0.28, 0.04), GLASS, { p: [0.48, 0.56, 0.61] }),
-    P(box(0.2, 0.5, 0.2), '#8f4a36', { p: [0.42, 1.5, -0.2], k: 'matte' }),
+    P(box(1.5, 0.95, 1.2), c, { n: 'walls', p: [0, 0.475, 0], k: 'matte' }),
+    P(cone(1.22, 0.75, 4), '#b5533c', { n: 'roof', p: [0, 1.32, 0], r: [0, 45, 0], s: [1, 1, 0.84], flat: true }),
+    P(box(0.28, 0.56, 0.05), '#7a4b2b', { n: 'door', p: [0, 0.28, 0.61], k: 'wood' }),
+    P(box(0.28, 0.28, 0.04), GLASS, { n: 'window', p: [-0.48, 0.56, 0.61] }),
+    P(box(0.28, 0.28, 0.04), GLASS, { n: 'window', p: [0.48, 0.56, 0.61] }),
+    P(box(0.2, 0.5, 0.2), '#8f4a36', { n: 'chimney', p: [0.42, 1.5, -0.2], k: 'matte' }),
   ],
   office: (c = '#8ca3b8') => {
     const parts: THREE.Object3D[] = [P(box(1, 2.6, 1), c, { p: [0, 1.3, 0], k: 'metal' })];
@@ -365,23 +368,23 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     return parts;
   },
   factory: (c = '#b0725a') => [
-    P(box(2, 0.8, 1.1), c, { p: [0, 0.4, 0], k: 'matte' }),
+    P(box(2, 0.8, 1.1), c, { n: 'building', p: [0, 0.4, 0], k: 'matte' }),
     ...[-0.67, 0, 0.67].map((x) => P(extrudeGeometry([[-0.33, 0], [0.33, 0], [0.33, 0.36]], 1), '#74767c', { p: [x, 0.8, 0], flat: true })),
-    P(cyl(0.11, 0.15, 1.1), '#8c5745', { p: [-0.7, 1.35, -0.3], k: 'matte' }),
-    P(cyl(0.09, 0.13, 0.9), '#8c5745', { p: [-0.3, 1.25, -0.3], k: 'matte' }),
+    P(cyl(0.11, 0.15, 1.1), '#8c5745', { n: 'chimney', p: [-0.7, 1.35, -0.3], k: 'matte' }),
+    P(cyl(0.09, 0.13, 0.9), '#8c5745', { n: 'chimney', p: [-0.3, 1.25, -0.3], k: 'matte' }),
     P(box(0.34, 0.5, 0.04), DARK, { p: [0.5, 0.25, 0.56] }),
     ...[-0.7, -0.3].map((x) => P(box(0.26, 0.2, 0.04), GLASS, { p: [x, 0.42, 0.56] })),
   ],
   castle: (c = '#a8a59d') => {
     const parts: THREE.Object3D[] = [
-      P(box(1.8, 0.9, 1.8), c, { p: [0, 0.45, 0], k: 'matte' }),
-      P(box(0.8, 1.4, 0.8), c, { p: [0, 0.7, 0], k: 'matte' }),
+      P(box(1.8, 0.9, 1.8), c, { n: 'walls', p: [0, 0.45, 0], k: 'matte' }),
+      P(box(0.8, 1.4, 0.8), c, { n: 'keep', p: [0, 0.7, 0], k: 'matte' }),
       P(cone(0.56, 0.6, 4), '#5a6fa8', { p: [0, 1.7, 0], r: [0, 45, 0], flat: true }),
-      P(box(0.36, 0.56, 0.05), '#5c3b22', { p: [0, 0.28, 0.91], k: 'wood' }),
+      P(box(0.36, 0.56, 0.05), '#5c3b22', { n: 'gate', p: [0, 0.28, 0.91], k: 'wood' }),
     ];
     for (const [x, z] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) {
-      parts.push(P(cyl(0.26, 0.28, 1.25), c, { p: [x, 0.625, z], k: 'matte' }));
-      parts.push(P(cone(0.34, 0.5), '#5a6fa8', { p: [x, 1.5, z] }));
+      parts.push(P(cyl(0.26, 0.28, 1.25), c, { n: 'tower', p: [x, 0.625, z], k: 'matte' }));
+      parts.push(P(cone(0.34, 0.5), '#5a6fa8', { n: 'tower roof', p: [x, 1.5, z] }));
     }
     for (let i = -3; i <= 3; i += 2) {
       parts.push(P(box(0.12, 0.13, 0.1), c, { p: [i * 0.12, 0.96, 0.87], k: 'matte' }));
@@ -419,10 +422,10 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
   ],
   door: (c = '#7a4b2b') => [
     P(box(1.05, 2.05, 0.12), '#d9d4c8', { p: [0, 1.02, 0], k: 'matte' }),
-    P(box(0.88, 1.92, 0.08), c, { p: [0, 0.98, 0.05], k: 'wood' }),
+    P(box(0.88, 1.92, 0.08), c, { n: 'door', p: [0, 0.98, 0.05], k: 'wood' }),
     P(box(0.6, 0.72, 0.03), '#6a4023', { p: [0, 1.42, 0.09], k: 'wood' }),
     P(box(0.6, 0.72, 0.03), '#6a4023', { p: [0, 0.56, 0.09], k: 'wood' }),
-    P(ball(0.05), GOLD, { p: [0.34, 1, 0.14], k: 'metal' }),
+    P(ball(0.05), GOLD, { n: 'handle', p: [0.34, 1, 0.14], k: 'metal' }),
   ],
   ladder: (c = WOODY) => [
     P(cyl(0.04, 0.04, 2.4), c, { p: [-0.3, 1.2, 0], k: 'wood' }),
@@ -439,76 +442,76 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     const pos = cloth.attributes.position;
     for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin((pos.getX(i) + 0.5) * 7) * 0.05 * (pos.getX(i) + 0.5));
     cloth.computeVertexNormals();
-    const banner = P(cloth, c, { p: [0.53, 1.65, 0] });
+    const banner = P(cloth, c, { n: 'flag', p: [0.53, 1.65, 0] });
     (banner.material as THREE.MeshStandardMaterial).side = THREE.DoubleSide;
-    return [P(cyl(0.025, 0.03, 2), STEEL, { p: [0, 1, 0], k: 'metal' }), P(ball(0.05), GOLD, { p: [0, 2.03, 0], k: 'metal' }), banner];
+    return [P(cyl(0.025, 0.03, 2), STEEL, { n: 'pole', p: [0, 1, 0], k: 'metal' }), P(ball(0.05), GOLD, { p: [0, 2.03, 0], k: 'metal' }), banner];
   },
 
   // vehicles
   car: (c = RED) => [
-    P(box(1.9, 0.36, 0.9, 0.12), c, { p: [0, 0.38, 0] }),
-    P(box(1, 0.36, 0.78, 0.14), c, { p: [-0.1, 0.68, 0] }),
-    P(box(0.03, 0.26, 0.68, 0.01), '#26323f', { p: [0.4, 0.69, 0], r: [0, 0, -16] }),
-    P(box(0.86, 0.25, 0.8, 0.05), '#26323f', { p: [-0.1, 0.7, 0] }),
+    P(box(1.9, 0.36, 0.9, 0.12), c, { n: 'body', p: [0, 0.38, 0] }),
+    P(box(1, 0.36, 0.78, 0.14), c, { n: 'cabin', p: [-0.1, 0.68, 0] }),
+    P(box(0.03, 0.26, 0.68, 0.01), '#26323f', { n: 'windscreen', p: [0.4, 0.69, 0], r: [0, 0, -16] }),
+    P(box(0.86, 0.25, 0.8, 0.05), '#26323f', { n: 'windows', p: [-0.1, 0.7, 0] }),
     ...wheel(0.58, 0.45),
     ...wheel(0.58, -0.45),
     ...wheel(-0.58, 0.45),
     ...wheel(-0.58, -0.45),
-    P(ball(0.06), '#fff5c9', { p: [0.94, 0.42, 0.3], k: 'glow' }),
-    P(ball(0.06), '#fff5c9', { p: [0.94, 0.42, -0.3], k: 'glow' }),
-    P(ball(0.05), '#ff4d4d', { p: [-0.94, 0.42, 0.3], k: 'glow' }),
-    P(ball(0.05), '#ff4d4d', { p: [-0.94, 0.42, -0.3], k: 'glow' }),
+    P(ball(0.06), '#fff5c9', { n: 'headlight', p: [0.94, 0.42, 0.3], k: 'glow' }),
+    P(ball(0.06), '#fff5c9', { n: 'headlight', p: [0.94, 0.42, -0.3], k: 'glow' }),
+    P(ball(0.05), '#ff4d4d', { n: 'tail light', p: [-0.94, 0.42, 0.3], k: 'glow' }),
+    P(ball(0.05), '#ff4d4d', { n: 'tail light', p: [-0.94, 0.42, -0.3], k: 'glow' }),
   ],
   ship: (c = '#2f4e78') => [
-    P(extrudeGeometry([[-1.05, 0.34], [-0.95, 0], [0.8, 0], [1.25, 0.42], [-1.05, 0.42]], 0.6), c, { p: [0, 0, 0] }),
-    P(box(2.25, 0.04, 0.68, 0.01), RED, { p: [0.08, 0.09, 0] }),
-    P(box(1, 0.3, 0.56), WHITE, { p: [-0.2, 0.62, 0] }),
-    P(box(0.5, 0.24, 0.46), WHITE, { p: [-0.2, 0.89, 0] }),
-    P(cyl(0.1, 0.12, 0.34), RED, { p: [-0.5, 0.94, 0] }),
+    P(extrudeGeometry([[-1.05, 0.34], [-0.95, 0], [0.8, 0], [1.25, 0.42], [-1.05, 0.42]], 0.6), c, { n: 'hull', p: [0, 0, 0] }),
+    P(box(2.25, 0.04, 0.68, 0.01), RED, { n: 'waterline', p: [0.08, 0.09, 0] }),
+    P(box(1, 0.3, 0.56), WHITE, { n: 'deckhouse', p: [-0.2, 0.62, 0] }),
+    P(box(0.5, 0.24, 0.46), WHITE, { n: 'bridge', p: [-0.2, 0.89, 0] }),
+    P(cyl(0.1, 0.12, 0.34), RED, { n: 'funnel', p: [-0.5, 0.94, 0] }),
     ...[-0.5, -0.2, 0.1].map((x) => P(ball(0.04), '#26323f', { p: [x, 0.64, 0.29] })),
   ],
   plane: (c = '#eef1f4') => [
-    P(pill(0.2, 2), c, { p: [0, 0.3, 0], r: [0, 0, 90] }),
-    P(extrudeGeometry([[0.25, 0], [-0.25, 0], [-0.55, 1.15], [-0.32, 1.15]], 0.05), c, { p: [0, 0.27, 0.12], r: [90, 0, 0] }),
-    P(extrudeGeometry([[0.25, 0], [-0.25, 0], [-0.55, 1.15], [-0.32, 1.15]], 0.05), c, { p: [0, 0.27, -0.12], r: [-90, 0, 0] }),
-    P(extrudeGeometry([[0, 0], [-0.32, 0], [-0.46, 0.46], [-0.28, 0.46]], 0.04), BLUE, { p: [-0.8, 0.44, 0] }),
-    P(extrudeGeometry([[0.1, 0], [-0.1, 0], [-0.22, 0.42], [-0.12, 0.42]], 0.03), c, { p: [-0.92, 0.32, 0.1], r: [90, 0, 0] }),
-    P(extrudeGeometry([[0.1, 0], [-0.1, 0], [-0.22, 0.42], [-0.12, 0.42]], 0.03), c, { p: [-0.92, 0.32, -0.1], r: [-90, 0, 0] }),
-    P(pill(0.07, 0.2), STEEL, { p: [-0.05, 0.14, 0.5], r: [0, 0, 90], k: 'metal' }),
-    P(pill(0.07, 0.2), STEEL, { p: [-0.05, 0.14, -0.5], r: [0, 0, 90], k: 'metal' }),
-    P(pill(0.08, 0.12), '#26323f', { p: [0.92, 0.38, 0], r: [0, 0, 70] }),
+    P(pill(0.2, 2), c, { n: 'fuselage', p: [0, 0.3, 0], r: [0, 0, 90] }),
+    P(extrudeGeometry([[0.25, 0], [-0.25, 0], [-0.55, 1.15], [-0.32, 1.15]], 0.05), c, { n: 'wing', p: [0, 0.27, 0.12], r: [90, 0, 0] }),
+    P(extrudeGeometry([[0.25, 0], [-0.25, 0], [-0.55, 1.15], [-0.32, 1.15]], 0.05), c, { n: 'wing', p: [0, 0.27, -0.12], r: [-90, 0, 0] }),
+    P(extrudeGeometry([[0, 0], [-0.32, 0], [-0.46, 0.46], [-0.28, 0.46]], 0.04), BLUE, { n: 'tail fin', p: [-0.8, 0.44, 0] }),
+    P(extrudeGeometry([[0.1, 0], [-0.1, 0], [-0.22, 0.42], [-0.12, 0.42]], 0.03), c, { n: 'tailplane', p: [-0.92, 0.32, 0.1], r: [90, 0, 0] }),
+    P(extrudeGeometry([[0.1, 0], [-0.1, 0], [-0.22, 0.42], [-0.12, 0.42]], 0.03), c, { n: 'tailplane', p: [-0.92, 0.32, -0.1], r: [-90, 0, 0] }),
+    P(pill(0.07, 0.2), STEEL, { n: 'engine', p: [-0.05, 0.14, 0.5], r: [0, 0, 90], k: 'metal' }),
+    P(pill(0.07, 0.2), STEEL, { n: 'engine', p: [-0.05, 0.14, -0.5], r: [0, 0, 90], k: 'metal' }),
+    P(pill(0.08, 0.12), '#26323f', { n: 'cockpit', p: [0.92, 0.38, 0], r: [0, 0, 70] }),
   ],
   rocket: (c = '#eef1f4') => [
-    P(latheGeometry([[0, 0.3], [0.26, 0.34], [0.36, 0.9], [0.32, 1.5], [0.18, 1.95], [0, 2.3]]), c),
-    P(latheGeometry([[0.24, 1.82], [0.14, 2.02], [0, 2.3]]), RED),
-    P(ring(0.13, 0.025), STEEL, { p: [0, 1.32, 0.34], k: 'metal' }),
-    P(cyl(0.12, 0.12, 0.02), GLASS, { p: [0, 1.32, 0.33], r: [90, 0, 0] }),
+    P(latheGeometry([[0, 0.3], [0.26, 0.34], [0.36, 0.9], [0.32, 1.5], [0.18, 1.95], [0, 2.3]]), c, { n: 'body' }),
+    P(latheGeometry([[0.24, 1.82], [0.14, 2.02], [0, 2.3]]), RED, { n: 'nose cone' }),
+    P(ring(0.13, 0.025), STEEL, { n: 'window', p: [0, 1.32, 0.34], k: 'metal' }),
+    P(cyl(0.12, 0.12, 0.02), GLASS, { n: 'window', p: [0, 1.32, 0.33], r: [90, 0, 0] }),
     ...[0, 120, 240].map((ry) => {
       const pivot = new THREE.Group();
       pivot.rotation.y = ry * DEG;
-      pivot.add(P(extrudeGeometry([[0.24, 0.3], [0.62, 0], [0.62, 0.2], [0.3, 0.9]], 0.04), RED));
+      pivot.add(P(extrudeGeometry([[0.24, 0.3], [0.62, 0], [0.62, 0.2], [0.3, 0.9]], 0.04), RED, { n: 'fin' }));
       return pivot;
     }),
-    P(cyl(0.16, 0.22, 0.14), DARK, { p: [0, 0.26, 0], k: 'metal' }),
-    P(latheGeometry([[0, 0.22], [0.14, 0.14], [0.08, -0.12], [0, -0.42]]), FIRE, { k: 'glow' }),
+    P(cyl(0.16, 0.22, 0.14), DARK, { n: 'engine', p: [0, 0.26, 0], k: 'metal' }),
+    P(latheGeometry([[0, 0.22], [0.14, 0.14], [0.08, -0.12], [0, -0.42]]), FIRE, { n: 'exhaust flame', k: 'glow' }),
   ],
   satellite: (c = GOLD) => [
-    P(box(0.6, 0.6, 0.6), c, { k: 'metal' }),
-    P(box(1, 0.5, 0.03), '#274a8c', { p: [-0.92, 0, 0], k: 'metal' }),
-    P(box(1, 0.5, 0.03), '#274a8c', { p: [0.92, 0, 0], k: 'metal' }),
+    P(box(0.6, 0.6, 0.6), c, { n: 'body', k: 'metal' }),
+    P(box(1, 0.5, 0.03), '#274a8c', { n: 'solar panel', p: [-0.92, 0, 0], k: 'metal' }),
+    P(box(1, 0.5, 0.03), '#274a8c', { n: 'solar panel', p: [0.92, 0, 0], k: 'metal' }),
     P(cyl(0.02, 0.02, 0.2), STEEL, { p: [-0.36, 0, 0], r: [0, 0, 90], k: 'metal' }),
     P(cyl(0.02, 0.02, 0.2), STEEL, { p: [0.36, 0, 0], r: [0, 0, 90], k: 'metal' }),
-    P(latheGeometry([[0, 0], [0.18, 0.03], [0.32, 0.14]]), WHITE, { p: [0, 0.34, 0] }),
+    P(latheGeometry([[0, 0], [0.18, 0.03], [0.32, 0.14]]), WHITE, { n: 'dish', p: [0, 0.34, 0] }),
     P(cyl(0.012, 0.012, 0.2), STEEL, { p: [0, 0.46, 0], k: 'metal' }),
   ],
 
   // technology
   laptop: (c = '#aeb4bc') => [
-    P(box(1.5, 0.05, 1, 0.02), c, { p: [0, 0.025, 0], k: 'metal' }),
-    P(box(1.3, 0.012, 0.52, 0.004), DARK, { p: [0, 0.055, -0.12] }),
-    P(box(0.4, 0.008, 0.24, 0.003), '#8d939b', { p: [0, 0.054, 0.3] }),
-    P(box(1.5, 0.96, 0.04, 0.02), c, { p: [0, 0.52, -0.6], r: [-12, 0, 0], k: 'metal' }),
-    P(box(1.38, 0.84, 0.01, 0.003), SCREEN, { p: [0, 0.52, -0.575], r: [-12, 0, 0], k: 'glow' }),
+    P(box(1.5, 0.05, 1, 0.02), c, { n: 'base', p: [0, 0.025, 0], k: 'metal' }),
+    P(box(1.3, 0.012, 0.52, 0.004), DARK, { n: 'keyboard', p: [0, 0.055, -0.12] }),
+    P(box(0.4, 0.008, 0.24, 0.003), '#8d939b', { n: 'touchpad', p: [0, 0.054, 0.3] }),
+    P(box(1.5, 0.96, 0.04, 0.02), c, { n: 'lid', p: [0, 0.52, -0.6], r: [-12, 0, 0], k: 'metal' }),
+    P(box(1.38, 0.84, 0.01, 0.003), SCREEN, { n: 'screen', p: [0, 0.52, -0.575], r: [-12, 0, 0], k: 'glow' }),
   ],
   phone: (c = '#26262a') => [
     P(box(0.72, 1.46, 0.08, 0.035), c, { p: [0, 0.73, 0], k: 'metal' }),
@@ -516,7 +519,7 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     P(cyl(0.022, 0.022, 0.01), '#15151a', { p: [0, 1.36, 0.05], r: [90, 0, 0] }),
   ],
   server: (c = '#3f4249') => {
-    const parts: THREE.Object3D[] = [P(box(0.9, 1.9, 0.8), c, { p: [0, 0.95, 0], k: 'metal' })];
+    const parts: THREE.Object3D[] = [P(box(0.9, 1.9, 0.8), c, { n: 'case', p: [0, 0.95, 0], k: 'metal' })];
     for (let i = 0; i < 6; i++) {
       const y = 0.25 + i * 0.29;
       parts.push(P(box(0.78, 0.22, 0.03, 0.01), '#26282d', { p: [0, y, 0.405] }));
@@ -545,28 +548,28 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     }
     return parts;
   },
-  gear: (c = STEEL) => [P(extrudeGeometry(gearShape(), 0.26), c, { k: 'metal' }), P(ring(0.22, 0.035), DARK, { k: 'metal', p: [0, 0, 0.13] })],
+  gear: (c = STEEL) => [P(extrudeGeometry(gearShape(), 0.26), c, { n: 'gear wheel', k: 'metal' }), P(ring(0.22, 0.035), DARK, { k: 'metal', p: [0, 0, 0.13] })],
   battery: (c = '#54c06e') => [
-    P(cyl(0.34, 0.34, 1.3), DARK, { p: [0, 0.65, 0], k: 'metal' }),
-    P(cyl(0.345, 0.345, 0.75), c, { p: [0, 0.42, 0] }),
-    P(cyl(0.13, 0.13, 0.1), STEEL, { p: [0, 1.35, 0], k: 'metal' }),
+    P(cyl(0.34, 0.34, 1.3), DARK, { n: 'case', p: [0, 0.65, 0], k: 'metal' }),
+    P(cyl(0.345, 0.345, 0.75), c, { n: 'charge', p: [0, 0.42, 0] }),
+    P(cyl(0.13, 0.13, 0.1), STEEL, { n: 'positive terminal', p: [0, 1.35, 0], k: 'metal' }),
   ],
   lightbulb: (c = '#ffd95a') => [
-    P(latheGeometry([[0.16, 0.4], [0.2, 0.62], [0.42, 0.95], [0.42, 1.25], [0.24, 1.53], [0, 1.6]]), c, { k: 'glass' }),
-    P(ball(0.12), c, { p: [0, 1.08, 0], k: 'glow' }),
-    P(cyl(0.012, 0.012, 0.5), DARK, { p: [-0.05, 0.75, 0] }),
-    P(cyl(0.012, 0.012, 0.5), DARK, { p: [0.05, 0.75, 0] }),
-    ...[0.1, 0.18, 0.26, 0.34].map((y) => P(ring(0.16, 0.022), '#a9afb7', { p: [0, y, 0], r: [90, 0, 0], k: 'metal' })),
-    P(cyl(0.16, 0.08, 0.36), '#a9afb7', { p: [0, 0.2, 0], k: 'metal' }),
+    P(latheGeometry([[0.16, 0.4], [0.2, 0.62], [0.42, 0.95], [0.42, 1.25], [0.24, 1.53], [0, 1.6]]), c, { n: 'glass bulb', k: 'glass' }),
+    P(ball(0.12), c, { n: 'glowing filament', p: [0, 1.08, 0], k: 'glow' }),
+    P(cyl(0.012, 0.012, 0.5), DARK, { n: 'wire', p: [-0.05, 0.75, 0] }),
+    P(cyl(0.012, 0.012, 0.5), DARK, { n: 'wire', p: [0.05, 0.75, 0] }),
+    ...[0.1, 0.18, 0.26, 0.34].map((y) => P(ring(0.16, 0.022), '#a9afb7', { n: 'screw thread', p: [0, y, 0], r: [90, 0, 0], k: 'metal' })),
+    P(cyl(0.16, 0.08, 0.36), '#a9afb7', { n: 'screw base', p: [0, 0.2, 0], k: 'metal' }),
   ],
   atom: (c = RED) => [
     ...[[0.1, 0.05, 0, c], [-0.08, 0.08, 0.05, BLUE], [0, -0.1, 0.08, c], [0.05, 0, -0.11, BLUE], [-0.08, -0.06, -0.06, c]].map(([x, y, z, col]) =>
-      P(ball(0.13), col as string, { p: [x as number, y as number, z as number] })
+      P(ball(0.13), col as string, { n: 'nucleus', p: [x as number, y as number, z as number] })
     ),
-    ...[[90, 0, 0], [90, 60, 0], [90, -60, 0]].map((r) => P(ring(0.95, 0.012), '#8d939b', { r: r as V3, k: 'metal' })),
-    P(ball(0.07), '#ffd95a', { p: [0.95, 0, 0], k: 'glow' }),
-    P(ball(0.07), '#ffd95a', { p: [-0.475, 0, 0.823], k: 'glow' }),
-    P(ball(0.07), '#ffd95a', { p: [-0.475, 0, -0.823], k: 'glow' }),
+    ...[[90, 0, 0], [90, 60, 0], [90, -60, 0]].map((r) => P(ring(0.95, 0.012), '#8d939b', { n: 'orbit', r: r as V3, k: 'metal' })),
+    P(ball(0.07), '#ffd95a', { n: 'electron', p: [0.95, 0, 0], k: 'glow' }),
+    P(ball(0.07), '#ffd95a', { n: 'electron', p: [-0.475, 0, 0.823], k: 'glow' }),
+    P(ball(0.07), '#ffd95a', { n: 'electron', p: [-0.475, 0, -0.823], k: 'glow' }),
   ],
   dna: (c = BLUE) => {
     const a: number[][] = [];
@@ -580,9 +583,9 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
       const pb: V3 = [-pa[0], y, -pa[2]];
       a.push(pa);
       b.push(pb);
-      if (i % 2 === 1) parts.push(rod(pa, pb, 0.022, i % 4 === 1 ? '#f08a24' : '#54c06e'));
+      if (i % 2 === 1) parts.push(rod(pa, pb, 0.022, i % 4 === 1 ? '#f08a24' : '#54c06e', undefined, 'base pair'));
     }
-    parts.push(P(tubeGeometry(a, 0.05), c), P(tubeGeometry(b, 0.05), RED));
+    parts.push(P(tubeGeometry(a, 0.05), c, { n: 'backbone' }), P(tubeGeometry(b, 0.05), RED, { n: 'backbone' }));
     return parts;
   },
   molecule: (c = RED) => {
@@ -597,27 +600,27 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     ];
   },
   telescope: (c = '#eef1f4') => [
-    P(cyl(0.16, 0.11, 1.5), c, { p: [0, 1.25, 0], r: [0, 0, -52] }),
-    P(cyl(0.18, 0.18, 0.08), DARK, { p: [0.6, 1.72, 0], r: [0, 0, -52], k: 'metal' }),
-    P(cyl(0.06, 0.06, 0.2), DARK, { p: [-0.65, 0.74, 0], r: [0, 0, -52], k: 'metal' }),
+    P(cyl(0.16, 0.11, 1.5), c, { n: 'tube', p: [0, 1.25, 0], r: [0, 0, -52] }),
+    P(cyl(0.18, 0.18, 0.08), DARK, { n: 'big lens', p: [0.6, 1.72, 0], r: [0, 0, -52], k: 'metal' }),
+    P(cyl(0.06, 0.06, 0.2), DARK, { n: 'eyepiece', p: [-0.65, 0.74, 0], r: [0, 0, -52], k: 'metal' }),
     P(ball(0.09), DARK, { p: [0, 1.2, 0], k: 'metal' }),
     rod([0, 1.2, 0], [0.55, 0, 0.3], 0.025, DARK, 'metal'),
     rod([0, 1.2, 0], [-0.55, 0, 0.3], 0.025, DARK, 'metal'),
     rod([0, 1.2, 0], [0, 0, -0.6], 0.025, DARK, 'metal'),
   ],
   microphone: (c = STEEL) => [
-    P(ball(0.28), c, { p: [0, 1.5, 0], k: 'metal' }),
+    P(ball(0.28), c, { n: 'grille', p: [0, 1.5, 0], k: 'metal' }),
     P(cyl(0.285, 0.285, 0.05), DARK, { p: [0, 1.36, 0], k: 'metal' }),
-    P(cyl(0.13, 0.09, 0.7), DARK, { p: [0, 1, 0] }),
+    P(cyl(0.13, 0.09, 0.7), DARK, { n: 'handle', p: [0, 1, 0] }),
     P(cyl(0.03, 0.03, 0.5), STEEL, { p: [0, 0.4, 0], k: 'metal' }),
-    P(cyl(0.34, 0.38, 0.1), DARK, { p: [0, 0.05, 0], k: 'metal' }),
+    P(cyl(0.34, 0.38, 0.1), DARK, { n: 'stand', p: [0, 0.05, 0], k: 'metal' }),
   ],
   camera: (c = '#34353a') => [
-    P(box(1.2, 0.74, 0.46, 0.06), c, { p: [0, 0.37, 0] }),
+    P(box(1.2, 0.74, 0.46, 0.06), c, { n: 'body', p: [0, 0.37, 0] }),
     P(box(0.34, 0.14, 0.3, 0.03), c, { p: [-0.26, 0.8, 0] }),
-    P(cyl(0.3, 0.32, 0.36), '#1d1d21', { p: [0.06, 0.37, 0.4], r: [90, 0, 0], k: 'metal' }),
+    P(cyl(0.3, 0.32, 0.36), '#1d1d21', { n: 'lens', p: [0.06, 0.37, 0.4], r: [90, 0, 0], k: 'metal' }),
     P(cyl(0.21, 0.21, 0.02), '#5a7fa8', { p: [0.06, 0.37, 0.59], r: [90, 0, 0] }),
-    P(ball(0.05), RED, { p: [0.45, 0.67, 0.2], k: 'glow' }),
+    P(ball(0.05), RED, { n: 'record light', p: [0.45, 0.67, 0.2], k: 'glow' }),
   ],
 
   // everyday things and symbols
@@ -666,11 +669,11 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     P(box(0.18, 0.08, 0.05, 0.01), c, { p: [0.11, 0.28, 0], k: 'metal' }),
   ],
   lock: (c = GOLD) => [
-    P(new THREE.TorusGeometry(0.27, 0.055, 14, 32, Math.PI), STEEL, { p: [0, 0.82, 0], k: 'metal' }),
+    P(new THREE.TorusGeometry(0.27, 0.055, 14, 32, Math.PI), STEEL, { n: 'shackle', p: [0, 0.82, 0], k: 'metal' }),
     P(cyl(0.055, 0.055, 0.2), STEEL, { p: [-0.27, 0.74, 0], k: 'metal' }),
     P(cyl(0.055, 0.055, 0.2), STEEL, { p: [0.27, 0.74, 0], k: 'metal' }),
-    P(box(0.9, 0.72, 0.32, 0.07), c, { p: [0, 0.36, 0], k: 'metal' }),
-    P(cyl(0.07, 0.07, 0.02), '#2a2415', { p: [0, 0.42, 0.165], r: [90, 0, 0] }),
+    P(box(0.9, 0.72, 0.32, 0.07), c, { n: 'body', p: [0, 0.36, 0], k: 'metal' }),
+    P(cyl(0.07, 0.07, 0.02), '#2a2415', { n: 'keyhole', p: [0, 0.42, 0.165], r: [90, 0, 0] }),
     P(box(0.05, 0.16, 0.02, 0.005), '#2a2415', { p: [0, 0.31, 0.165] }),
   ],
   shield: (c = '#3f6fb5') => [
@@ -680,9 +683,9 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     P(box(0.92, 0.16, 0.03, 0.01), GOLD, { p: [0, 0.22, 0.14], k: 'metal' }),
   ],
   sword: (c = '#d5dae0') => [
-    P(extrudeGeometry([[-0.07, 0], [0.07, 0], [0.07, 1.5], [0, 1.72], [-0.07, 1.5]], 0.02), c, { p: [0, 0.42, 0], k: 'metal' }),
-    P(box(0.56, 0.07, 0.1, 0.03), GOLD, { p: [0, 0.4, 0], k: 'metal' }),
-    P(cyl(0.04, 0.04, 0.32), '#5c3b22', { p: [0, 0.22, 0], k: 'rubber' }),
+    P(extrudeGeometry([[-0.07, 0], [0.07, 0], [0.07, 1.5], [0, 1.72], [-0.07, 1.5]], 0.02), c, { n: 'blade', p: [0, 0.42, 0], k: 'metal' }),
+    P(box(0.56, 0.07, 0.1, 0.03), GOLD, { n: 'guard', p: [0, 0.4, 0], k: 'metal' }),
+    P(cyl(0.04, 0.04, 0.32), '#5c3b22', { n: 'grip', p: [0, 0.22, 0], k: 'rubber' }),
     P(ball(0.07), GOLD, { p: [0, 0.04, 0], k: 'metal' }),
   ],
   crown: (c = GOLD) => {
@@ -702,10 +705,10 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     return parts;
   },
   trophy: (c = GOLD) => [
-    P(box(0.7, 0.14, 0.7, 0.02), '#4a3323', { p: [0, 0.07, 0], k: 'wood' }),
-    P(latheGeometry([[0.26, 0.14], [0.06, 0.26], [0.06, 0.62], [0.1, 0.72], [0.38, 1.02], [0.42, 1.5]]), c, { k: 'metal' }),
-    P(ring(0.2, 0.035), c, { p: [-0.42, 1.2, 0], s: [0.8, 1, 1], k: 'metal' }),
-    P(ring(0.2, 0.035), c, { p: [0.42, 1.2, 0], s: [0.8, 1, 1], k: 'metal' }),
+    P(box(0.7, 0.14, 0.7, 0.02), '#4a3323', { n: 'base', p: [0, 0.07, 0], k: 'wood' }),
+    P(latheGeometry([[0.26, 0.14], [0.06, 0.26], [0.06, 0.62], [0.1, 0.72], [0.38, 1.02], [0.42, 1.5]]), c, { n: 'cup', k: 'metal' }),
+    P(ring(0.2, 0.035), c, { n: 'handle', p: [-0.42, 1.2, 0], s: [0.8, 1, 1], k: 'metal' }),
+    P(ring(0.2, 0.035), c, { n: 'handle', p: [0.42, 1.2, 0], s: [0.8, 1, 1], k: 'metal' }),
   ],
   medal: (c = GOLD) => [
     P(extrudeGeometry([[-0.2, 1.7], [-0.03, 1.7], [0.08, 0.92], [-0.08, 0.92]], 0.02), RED),
@@ -731,16 +734,16 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
       const a = (i / 12) * Math.PI * 2;
       return P(box(0.03, i % 3 ? 0.06 : 0.12, 0.01, 0.003), DARK, { p: [Math.sin(a) * 0.62, Math.cos(a) * 0.62, 0.09], r: [0, 0, (-a * 180) / Math.PI] });
     }),
-    P(box(0.045, 0.36, 0.015, 0.005), DARK, { p: [-0.12, 0.13, 0.095], r: [0, 0, 42] }),
-    P(box(0.03, 0.52, 0.015, 0.005), RED, { p: [0.17, 0.17, 0.11], r: [0, 0, -45] }),
+    P(box(0.045, 0.36, 0.015, 0.005), DARK, { n: 'hour hand', p: [-0.12, 0.13, 0.095], r: [0, 0, 42] }),
+    P(box(0.03, 0.52, 0.015, 0.005), RED, { n: 'minute hand', p: [0.17, 0.17, 0.11], r: [0, 0, -45] }),
     P(cyl(0.05, 0.05, 0.03), DARK, { p: [0, 0, 0.11], r: [90, 0, 0] }),
   ],
   hourglass: (c = '#e3b341') => [
     P(cyl(0.5, 0.5, 0.08), WOODY, { p: [0, 0.04, 0], k: 'wood' }),
     P(cyl(0.5, 0.5, 0.08), WOODY, { p: [0, 1.76, 0], k: 'wood' }),
-    P(latheGeometry([[0, 0.08], [0.4, 0.1], [0.42, 0.42], [0.06, 0.9], [0.42, 1.38], [0.4, 1.7], [0, 1.72]]), GLASS, { k: 'glass' }),
-    P(cone(0.32, 0.36), c, { p: [0, 0.27, 0], k: 'matte' }),
-    P(cone(0.26, 0.34), c, { p: [0, 1.08, 0], r: [180, 0, 0], k: 'matte' }),
+    P(latheGeometry([[0, 0.08], [0.4, 0.1], [0.42, 0.42], [0.06, 0.9], [0.42, 1.38], [0.4, 1.7], [0, 1.72]]), GLASS, { n: 'glass', k: 'glass' }),
+    P(cone(0.32, 0.36), c, { n: 'sand', p: [0, 0.27, 0], k: 'matte' }),
+    P(cone(0.26, 0.34), c, { n: 'falling sand', p: [0, 1.08, 0], r: [180, 0, 0], k: 'matte' }),
     ...[[-0.44, 0.44], [0.44, 0.44], [0, -0.44]].map(([x, z]) => P(cyl(0.025, 0.025, 1.68), WOODY, { p: [x, 0.9, z], k: 'wood' })),
   ],
   calendar: (c = RED) => {
@@ -759,9 +762,9 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     return parts;
   },
   magnifier: (c = '#3f4249') => [
-    P(ring(0.5, 0.05), c, { p: [0, 1.1, 0], k: 'metal' }),
-    P(cyl(0.48, 0.48, 0.02, 48), GLASS, { p: [0, 1.1, 0], r: [90, 0, 0], k: 'glass' }),
-    P(cyl(0.05, 0.065, 0.7), WOODY, { p: [0.55, 0.3, 0], r: [0, 0, 39], k: 'wood' }),
+    P(ring(0.5, 0.05), c, { n: 'rim', p: [0, 1.1, 0], k: 'metal' }),
+    P(cyl(0.48, 0.48, 0.02, 48), GLASS, { n: 'lens', p: [0, 1.1, 0], r: [90, 0, 0], k: 'glass' }),
+    P(cyl(0.05, 0.065, 0.7), WOODY, { n: 'handle', p: [0.55, 0.3, 0], r: [0, 0, 39], k: 'wood' }),
   ],
   envelope: (c = '#f3ecd9') => [
     P(box(1.5, 1, 0.08, 0.02), c, { p: [0, 0.5, 0], k: 'matte' }),
@@ -779,13 +782,13 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
   ],
   scales: (c = GOLD) => [
     P(cyl(0.4, 0.46, 0.1), c, { p: [0, 0.05, 0], k: 'metal' }),
-    P(cyl(0.035, 0.05, 1.6), c, { p: [0, 0.9, 0], k: 'metal' }),
+    P(cyl(0.035, 0.05, 1.6), c, { n: 'pillar', p: [0, 0.9, 0], k: 'metal' }),
     P(ball(0.07), c, { p: [0, 1.7, 0], k: 'metal' }),
-    rod([-0.9, 1.6, 0], [0.9, 1.6, 0], 0.024, c, 'metal'),
+    rod([-0.9, 1.6, 0], [0.9, 1.6, 0], 0.024, c, 'metal', 'beam'),
     ...[-0.9, 0.9].flatMap((x) => [
       rod([x, 1.6, 0], [x - 0.26, 0.9, 0], 0.006, DARK),
       rod([x, 1.6, 0], [x + 0.26, 0.9, 0], 0.006, DARK),
-      P(new THREE.SphereGeometry(0.32, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), c, { p: [x, 0.92, 0], s: [1, 0.35, 1], k: 'metal' }),
+      P(new THREE.SphereGeometry(0.32, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), c, { n: 'pan', p: [x, 0.92, 0], s: [1, 0.35, 1], k: 'metal' }),
     ]),
   ],
   hammer: (c = STEEL) => [
@@ -801,8 +804,8 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
     P(ring(0.11, 0.025), c, { p: [0, 0.92, 0], k: 'metal' }),
   ],
   gift: (c = '#d9504a') => [
-    P(box(1.1, 0.8, 1.1, 0.03), c, { p: [0, 0.4, 0] }),
-    P(box(1.2, 0.2, 1.2, 0.03), c, { p: [0, 0.9, 0] }),
+    P(box(1.1, 0.8, 1.1, 0.03), c, { n: 'box', p: [0, 0.4, 0] }),
+    P(box(1.2, 0.2, 1.2, 0.03), c, { n: 'lid', p: [0, 0.9, 0] }),
     P(box(0.2, 1.01, 1.13, 0.01), GOLD, { p: [0, 0.5, 0] }),
     P(box(1.13, 1.01, 0.2, 0.01), GOLD, { p: [0, 0.5, 0] }),
     P(ring(0.17, 0.045), GOLD, { p: [-0.17, 1.14, 0], r: [0, 0, 20] }),
@@ -822,6 +825,16 @@ const KIT: Record<string, (main?: string) => THREE.Object3D[]> = {
 };
 
 export const MODEL_NAMES = Object.keys(KIT);
+
+/** What "Make it move" does to a ready-made object when the scene doesn't say. */
+export const MODEL_MOTION: Record<string, string> = {
+  heart: 'pulse', brain: 'pulse', lightbulb: 'pulse', sun: 'pulse', battery: 'pulse', flame: 'pulse',
+  gear: 'spin', globe: 'spin', planet: 'spin', atom: 'spin', dna: 'spin', molecule: 'spin', coin: 'spin', coins: 'spin',
+  trophy: 'spin', hourglass: 'spin', satellite: 'orbit',
+  car: 'drive', ship: 'drive', plane: 'drive',
+  rocket: 'bob', person: 'bob', robot: 'bob', cloud: 'bob', drop: 'bob', big_arrow: 'bob', speech_bubble: 'bob',
+  tree: 'swing', plant: 'swing', flag: 'swing', scales: 'swing', medal: 'swing',
+};
 
 /**
  * A ready-made object whose largest side is `size` units, standing on y = 0 and centred on x and z.

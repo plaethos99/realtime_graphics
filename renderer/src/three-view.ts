@@ -3,7 +3,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { setRichText } from './math';
-import { buildModel, extrudeGeometry, latheGeometry, materialFor, roundedBox, tubeGeometry } from './models';
+import { attachExplore3D, plainName, type ExploreHooks, type PickInfo, type StageView } from './explore';
+import { buildModel, extrudeGeometry, latheGeometry, materialFor, MODEL_MOTION, roundedBox, tubeGeometry } from './models';
 import { colorOf } from './theme';
 import type { Arrow3D, Obj3D, ThreePanel, Vec3 } from './types';
 
@@ -54,7 +55,7 @@ function geometryFor(obj: Obj3D): THREE.BufferGeometry {
   }
 }
 
-function objectFor(obj: Obj3D): THREE.Object3D {
+function objectFor(obj: Obj3D, labelText?: string): THREE.Object3D {
   const opacity = Number.isFinite(obj.opacity) ? Math.min(1, Math.max(0.05, obj.opacity as number)) : 1;
   let node: THREE.Object3D;
   if (obj.shape === 'model') {
@@ -78,6 +79,15 @@ function objectFor(obj: Obj3D): THREE.Object3D {
   node.rotation.set(r.x * DEG, r.y * DEG, r.z * DEG);
   if (obj.scale) node.scale.copy(vec(obj.scale, [1, 1, 1]));
   if (opacity < 0.99) node.renderOrder = 1;
+  // What clicking it shows: the scene's name for it, else its label, else what the model is.
+  const pick: PickInfo = {
+    id: obj.id,
+    name: obj.name || labelText || (obj.model ?? '').replace(/_/g, ' ') || obj.id || obj.shape,
+    info: obj.info,
+    motion: obj.motion || (obj.model ? MODEL_MOTION[obj.model.trim().toLowerCase()] : undefined),
+  };
+  node.userData.pick = pick;
+  if (obj.shape === 'model') node.userData.model = true;
   return node;
 }
 
@@ -157,7 +167,7 @@ export interface StageStart {
 export interface Stage {
   /** Everything shown goes in here; the camera frames its bounds. */
   content: THREE.Group;
-  start(options?: StageStart): ThreeView;
+  start(options?: StageStart): ThreeView & StageView;
 }
 
 /** Renderer, lights, labels, orbit controls, pop-in animation and cleanup shared by the 3D panels. */
@@ -201,7 +211,7 @@ export function createStage(host: HTMLElement, animate: boolean, realistic = fal
   const content = new THREE.Group();
   scene.add(content);
 
-  const start = (options: StageStart = {}): ThreeView => {
+  const start = (options: StageStart = {}): ThreeView & StageView => {
     // Camera: use the given one if any, otherwise frame everything.
     content.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(content);
@@ -301,6 +311,11 @@ export function createStage(host: HTMLElement, animate: boolean, realistic = fal
     tick();
 
     return {
+      host,
+      canvas: renderer.domElement,
+      camera,
+      controls,
+      content,
       dispose() {
         cancelAnimationFrame(frame);
         observer.disconnect();
@@ -324,7 +339,7 @@ export function createStage(host: HTMLElement, animate: boolean, realistic = fal
   return { content, start };
 }
 
-export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: boolean): ThreeView {
+export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: boolean, hooks: ExploreHooks = {}): ThreeView {
   const stage = createStage(host, animate, true);
   if (!stage) return { dispose: () => host.replaceChildren() };
   const { content } = stage;
@@ -332,8 +347,10 @@ export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: b
   // Build meshes, then attach children to parents so ids can appear in any order.
   const byId = new Map<string, THREE.Object3D>();
   const spinners: { obj: THREE.Object3D; axis: 'x' | 'y' | 'z'; speed: number }[] = [];
+  const labelFor = new Map<string, string>();
+  for (const l of panel.labels ?? []) if (typeof l.at === 'string' && !labelFor.has(l.at)) labelFor.set(l.at, plainName(l.text));
   const meshes = (panel.objects ?? []).map((obj) => {
-    const mesh = objectFor(obj);
+    const mesh = objectFor(obj, obj.id ? labelFor.get(obj.id) : undefined);
     if (obj.id) byId.set(obj.id, mesh);
     if (obj.spin) spinners.push({ obj: mesh, axis: obj.spin.axis ?? 'y', speed: num(obj.spin.speed, 1, -50) });
     return { obj, mesh };
@@ -346,6 +363,7 @@ export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: b
     const arrow = arrowFor(a);
     if (!arrow) continue;
     content.add(arrow);
+    if (a.label) arrow.userData.pick = { name: plainName(a.label), still: true } satisfies PickInfo;
     if (a.label) {
       const label = tag(a.label, 'arrow', colorOf(a.color, 'red').stroke);
       const dir = vec(a.to).sub(vec(a.from)).normalize();
@@ -363,15 +381,25 @@ export function createThreeView(host: HTMLElement, panel: ThreePanel, animate: b
     content.add(...leaderLabel(l.text, anchor, anchor.clone().add(vec(l.offset, [0, 0.7, 0]))));
   }
 
-  return stage.start({
+  let explore: ReturnType<typeof attachExplore3D> | null = null;
+  const view = stage.start({
     camera: panel.camera,
-    autoRotate: panel.autoRotate,
+    // A quiz waits for a tap, which is hard on a turning target.
+    autoRotate: panel.quiz ? false : panel.autoRotate,
     floor: true,
     zoom: 0.68,
     onFrame: (dt) => {
       for (const s of spinners) s.obj.rotation[s.axis] += s.speed * dt;
+      explore?.update(dt);
     },
   });
+  explore = attachExplore3D(view, panel.quiz, hooks);
+  return {
+    dispose() {
+      explore?.dispose();
+      view.dispose();
+    },
+  };
 }
 
 /** A tag at `pos` joined to `anchor` by a thin leader line with a dot on the anchor. */

@@ -1,6 +1,7 @@
 import rough from 'roughjs';
 import type { Options } from 'roughjs/bin/core';
 import type { RoughSVG } from 'roughjs/bin/svg';
+import { plainName } from './explore';
 import { colorOf, PAPER } from './theme';
 import { hasMath, svgMathLabel } from './math';
 import { makeTag, makeText, svgEl } from './svg';
@@ -87,9 +88,18 @@ function labelSize(text: string, maxW: number, maxH: number): number {
   return 10;
 }
 
+/** Clickable diagram shapes carry their name (and the line to say) for attachExplore2D. */
+function pickable(g: SVGGElement, label: string | undefined, info: string | undefined): void {
+  if (!label && !info) return;
+  g.classList.add('rtg-pickable');
+  g.dataset.pickName = plainName(label || info || '');
+  if (info) g.dataset.pickInfo = info;
+}
+
 function drawBox(rc: RoughSVG, el: BoxEl, seed: number): SVGGElement {
   const c = colorOf(el.color);
   const g = svgEl('g');
+  pickable(g, el.label, el.info);
   g.appendChild(rc.path(roundedRect(el.x, el.y, el.w, el.h, 8), { ...BASE, seed, stroke: c.stroke, fill: c.fill }));
   if (el.label && hasMath(el.label)) {
     g.appendChild(svgMathLabel(el.label, el.x + el.w / 2, el.y + el.h / 2, { size: 15, color: c.stroke, maxWidth: el.w - 8 }));
@@ -103,6 +113,7 @@ function drawBox(rc: RoughSVG, el: BoxEl, seed: number): SVGGElement {
 function drawCircle(rc: RoughSVG, el: CircleEl, seed: number): SVGGElement {
   const c = colorOf(el.color);
   const g = svgEl('g');
+  pickable(g, el.label, el.info);
   g.appendChild(rc.circle(el.x, el.y, el.r * 2, { ...BASE, seed, stroke: c.stroke, fill: c.fill }));
   if (el.label) {
     const inner = el.r * 1.5;

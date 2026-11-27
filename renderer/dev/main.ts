@@ -54,7 +54,15 @@ els.token.value = store.get('rtg.token') ?? '';
 
 const client = new ProxyClient(els.proxy.value, els.token.value);
 const speech = new SpeechQueue();
-const overlay = createOverlay(els.host);
+const overlay = createOverlay(els.host, {
+  explore: {
+    onAsk: (question) => log(`explore → ask: ${question}`),
+    onSay: (text) => log(`explore → say: ${text}`),
+    onPause: () => log('explore → pause'),
+    onSolved: () => log('explore → quiz solved'),
+    simple: () => new URLSearchParams(location.search).get('level') === 'kindergarten',
+  },
+});
 let history: Turn[] = [];
 let screenshot: Blob | null = null; // JPEG sent to the proxy
 let shotSize = { w: 1280, h: 800 };

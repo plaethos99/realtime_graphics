@@ -2,6 +2,7 @@
 // arithmetic isn't), drawn over hand-lettered axes. Data coordinates have y growing up.
 import rough from 'roughjs';
 import type { Options } from 'roughjs/bin/core';
+import { plainName } from './explore';
 import { compile, compileEquation, type Compiled } from './expr';
 import { hasMath, svgMathLabel } from './math';
 import { SVG_NS, makeText, svgEl, textWidth } from './svg';
@@ -409,7 +410,13 @@ export function drawPlot(spec: PlotSpec, animate: boolean): SVGSVGElement {
       const color = colorOf(it.color ?? 'ink');
       const px = ctx.sx(at[0]);
       const py = ctx.sy(at[1]);
-      add(dot(px, py, color.stroke, !!it.hollow), false);
+      const point = dot(px, py, color.stroke, !!it.hollow);
+      // Clickable: the name and exact coordinates show on hover.
+      const where = `(${Number(at[0].toPrecision(4))}, ${Number(at[1].toPrecision(4))})`;
+      point.classList.add('rtg-pickable');
+      point.dataset.pickName = it.label ? `${plainName(it.label)} ${where}` : `the point ${where}`;
+      point.dataset.pickTip = it.label ? `${plainName(it.label)}  ${where}` : where;
+      add(point, false);
       if (it.label) {
         const right = px < ctx.plotArea.r - 60;
         labels.push(() => label(ctx, it.label!, px + (right ? 9 : -9), py - 13, color.stroke, right ? 'start' : 'end'));

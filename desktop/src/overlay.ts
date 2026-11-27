@@ -20,7 +20,20 @@ const recButton = $<HTMLButtonElement>('rec-button');
 const win = getCurrentWindow();
 const client = new ProxyClient('http://localhost:8787');
 const speech = new SpeechQueue();
-const overlay = createOverlay(host, { onClose: () => endTopic() });
+const overlay = createOverlay(host, {
+  onClose: () => endTopic(),
+  // Clicking things in the picture asks about them; small children hear what they tapped.
+  explore: {
+    onAsk: (question) => void ask({ question, shot: null }),
+    onSay: (text) => {
+      if (!settings.speak) return;
+      speech.stop(); // a tap's answer shouldn't wait behind what was being said
+      speech.enqueue(client.ttsUrl(text, settings.voice || undefined, settings.level));
+    },
+    onPause: () => speech.stop(),
+    simple: () => settings.level === 'kindergarten',
+  },
+});
 
 let settings: Settings;
 let history: Turn[] = [];

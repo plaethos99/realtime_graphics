@@ -176,7 +176,7 @@ body.dragging::after {
 .part-state { color: var(--muted); font-size: 12.5px; }
 
 /* reader */
-.reader { display: grid; grid-template-rows: auto 1fr auto auto; min-height: 0; height: 100%; }
+.reader { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; min-height: 0; height: 100%; }
 .reader-head { display: flex; align-items: center; gap: 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
 .where { flex: 1; min-width: 0; }
 .where-chapter { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

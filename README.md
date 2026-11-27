@@ -125,6 +125,14 @@ level. Before writing, the model picks a teaching approach (an analogy, a story,
 experiment, a myth-buster, a worked example, a timeline, a comparison, or a ladder for hard ideas); the reader shows it
 under the title, and **Explain it differently** asks for a new walkthrough with another approach.
 
+**Explore the picture.** Things in a 3D scene glow and show their name when you point at them. Click one (the
+narration pauses) for **Tell me about this** (the camera flies to it and the tutor explains that part at your level),
+**Look inside** (its shell turns see-through), **Take it apart** (its parts slide away from each other; click a part
+to ask about it), **Make it move** (hearts beat, gears turn, cars drive, plants sway) and **Carry on ▶**. At
+Kindergarten a tap says what the thing is and makes it move, with no menu. Walkthrough steps can end with a quiz
+("Can you tap the heart?"): a wrong tap gets a hint, the right one a cheer, and the walkthrough waits for it. Diagram
+boxes and graph points are clickable too; a point shows its exact coordinates.
+
 **Explain any topic.** Type a topic or a question in the Library's **Explain any topic** box ("How does the heart pump
 blood?", "Why is the sky blue?"). It's taught from the model's own knowledge as a walkthrough at your level, kept on
 the shelf like a book, and you can ask follow-up questions.
@@ -186,7 +194,9 @@ The full spec is in `proxy/app/prompt.py` (what the model is told) and `proxy/ap
     object from `renderer/src/models.ts` (person, car, castle, brain, laptop, trophy… 74 in all, no downloads).
     Custom parts use box, sphere, cylinder, cone, torus, capsule, plane, `lathe` (a spun profile), `extrude`
     (a solid outline) and `tube` (a pipe along a path), with `material` (plastic, matte, metal, glass, rubber,
-    wood, glow), parenting, opacity for cutaways, spin, labels with leader lines, and arrows
+    wood, glow), parenting, opacity for cutaways, spin, labels with leader lines, and arrows. For exploring,
+    objects have a `name`, an `info` line said when tapped and a `motion` (spin, pulse, bob, drive, orbit, swing);
+    the panel can have a `quiz` (`ask`, `answer` object ids, `hint`, `praise`). Kit models have named parts.
   - `plot`: a 2D graph in math coordinates. Functions, parametric and implicit curves (`x^2+y^2=9`),
     points (optionally placed exactly on a curve), tangents, shaded areas, segments and vectors, guide
     lines, polygons, circles, angle marks, text

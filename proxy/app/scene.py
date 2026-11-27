@@ -38,6 +38,7 @@ class Box(_Model):
     h: float
     label: str | None = None
     color: str | None = None
+    info: str | None = None  # said when the learner clicks it
 
 
 class Circle(_Model):
@@ -48,6 +49,7 @@ class Circle(_Model):
     r: float
     label: str | None = None
     color: str | None = None
+    info: str | None = None
 
 
 class Text(_Model):
@@ -317,6 +319,10 @@ class Obj3D(_Model):
     model: str | None = None
     points: list[list[float]] | None = None
     material: str | None = None
+    # For exploring: what it is, the line said when it's tapped, and how "Make it move" moves it.
+    name: str | None = None
+    info: str | None = None
+    motion: str | None = None
     position: Vec3 | None = None
     rotation: Vec3 | None = None
     scale: Vec3 | None = None
@@ -343,6 +349,20 @@ class Arrow3D(_Model):
     label: str | None = None
 
 
+class Quiz(_Model):
+    """A question the learner answers by tapping an object."""
+
+    ask: str
+    answer: list[str] = Field(min_length=1)
+    hint: str | None = None
+    praise: str | None = None
+
+    @field_validator("answer", mode="before")
+    @classmethod
+    def _answer_as_list(cls, v):
+        return [v] if isinstance(v, str) else v
+
+
 class Camera(_Model):
     position: Vec3
     target: Vec3 | None = None
@@ -355,6 +375,17 @@ class ThreePanel(_Model):
     arrows: list[Arrow3D] = Field(default_factory=list)
     camera: Camera | None = None
     autoRotate: bool | None = None
+    quiz: Quiz | None = None
+
+    @model_validator(mode="after")
+    def _quiz_answers_exist(self):
+        # A quiz pointing at objects that aren't there can't be answered; drop it rather than lose the scene.
+        if self.quiz:
+            ids = {o.id for o in self.objects if o.id}
+            self.quiz.answer = [a for a in self.quiz.answer if a in ids]
+            if not self.quiz.answer:
+                self.quiz = None
+        return self
 
 
 Panel = Annotated[Union[DiagramPanel, StepsPanel, ThreePanel, PlotPanel, Plot3DPanel], Field(discriminator="type")]

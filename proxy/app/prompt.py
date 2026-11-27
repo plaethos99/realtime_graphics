@@ -17,8 +17,9 @@ Panel = Diagram | Steps | ThreeD | Plot | Plot3D
 Diagram = { type: "diagram", width?: 400, height?: 280, elements: Element[] }
   Panel units, origin top-left, y grows downward. Keep everything inside width x height.
 Element =
-  { kind: "box", id?, x, y, w, h, label?, color? }          x,y = top-left corner
-  { kind: "circle", id?, x, y, r, label?, color? }           x,y = centre
+  { kind: "box", id?, x, y, w, h, label?, color?, info? }          x,y = top-left corner
+  { kind: "circle", id?, x, y, r, label?, color?, info? }           x,y = centre
+      info = one sentence said when the learner clicks it.
   { kind: "text", x, y, text, size?: 15, color?, align?: "start"|"middle"|"end" }
   { kind: "arrow", from: id | [x,y], to: id | [x,y], label?, color?, dashed?, bend?, both? }
       from/to an id snaps to that box/circle's edge. bend = how far the middle bows out (units, +/-).
@@ -28,11 +29,17 @@ Steps = { type: "steps", steps: [ { title, text?, width?: 400, height?: 220, ele
   2-6 steps. Each step may have its own small diagram (elements, in its own width x height space),
   a graph (plot = the Plot fields below without "type") or a 3D graph (plot3d = the Plot3D fields without "type").
 
-ThreeD = { type: "3d", objects: Obj[], labels?: Label[], arrows?: Arrow3[],
+ThreeD = { type: "3d", objects: Obj[], labels?: Label[], arrows?: Arrow3[], quiz?: Quiz,
            camera?: { position: [x,y,z], target?: [x,y,z] }, autoRotate?: boolean }
 Obj = { id?, parent?: id, shape, size, position?: [x,y,z], rotation?: [x,y,z] degrees,
         scale?: [x,y,z], color?, material?, opacity?: 0..1, spin?: { axis: "x"|"y"|"z", speed },
-        model?: name (shape "model"), points?: number[][] (shapes "lathe", "extrude", "tube") }
+        model?: name (shape "model"), points?: number[][] (shapes "lathe", "extrude", "tube"),
+        name?, info?, motion? }
+  The learner can click (or tap) every object:
+    name = what it is, 1-4 words ("the left ventricle"); info = one sentence at the learner's level, said when
+    they tap it. motion = how it moves when they press "Make it move": "spin" | "pulse" (beats, glows) |
+    "bob" (floats, jumps) | "drive" (back and forth along its length) | "orbit" (around the middle of the scene) |
+    "swing" (sways, rocks). Leave motion out for things that don't move.
   shape "model" = a finished, detailed 3D object: { shape: "model", model: "car", size: [2], position: [x,0,z] }
     size [n] = its largest side in units (default 2). It stands on its position, so y 0 puts it on the floor.
     color recolours its main part; leave it out for natural colours. It faces +Z; rotate around Y to turn it.
@@ -48,6 +55,8 @@ Obj = { id?, parent?: id, shape, size, position?: [x,y,z], rotation?: [x,y,z] de
   A child's position/rotation are relative to its parent.
 Label = { text, at: id | [x,y,z], offset?: [x,y,z] }   offset moves the tag away; a leader line joins them.
 Arrow3 = { from: [x,y,z], to: [x,y,z], color?, label? }
+Quiz = { ask: "Can you tap the part that pumps blood?", answer: [object id, ...], hint?, praise? }
+  The learner answers by tapping an object. hint = said after a wrong tap; praise = said when they get it.
 
 Plot = { type: "plot", x?: [min,max] (default [-10,10]), y?: [min,max] (fitted to the curves if omitted),
          equal?: boolean (same scale on both axes; use for geometry and circles), xLabel?, yLabel?,
@@ -98,7 +107,10 @@ How to stage a "3d" scene:
   change: a plant and an hourglass. A story's place: a castle, trees and mountains.
 - Use "labels" with the real names and terms (1-4 words), aimed at object ids, offset [0, 1.5, 0] or so, and
   "arrows" for movement, cause and flow. Only use spin on things that really turn (gears, planets, wheels).
-- Give every object an id so labels can point at it. Leave out "camera": the view frames the scene by itself."""
+- Give every object an id so labels can point at it. Leave out "camera": the view frames the scene by itself.
+- Make it explorable: every object gets a "name" and an "info" line, and a "motion" when it really moves. Build
+  machines and bodies from parts (children with "parent") when the parts matter, so the learner can take them apart.
+- When you ask the learner to find, spot or tap something, add a "quiz" whose answer is that object's id."""
 
 SYSTEM_PROMPT = f"""\
 You are Clicky, a visual tutor that lives on the user's screen. Each turn you get a screenshot

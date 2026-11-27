@@ -84,7 +84,18 @@ let settings: Pick<Settings, 'proxyUrl' | 'token' | 'voice' | 'speak' | 'level'>
 };
 const client = new ProxyClient(settings.proxyUrl);
 const speech = new SpeechQueue();
-const overlay = createOverlay(els.stage, { layout: 'center' });
+const overlay = createOverlay(els.stage, {
+  layout: 'center',
+  // Clicking things in the picture: pause to explore, ask about them, answer quizzes, then carry on.
+  explore: {
+    onAsk: (question) => void askBook({ question }),
+    onSay: (text) => sayNow(text),
+    onPause: () => pauseForExploring(),
+    onResume: () => carryOn(),
+    onSolved: () => quizSolved(),
+    simple: () => level() === 'kindergarten',
+  },
+});
 
 let books: BookSummary[] = [];
 let book: Book | null = null;
@@ -361,6 +372,8 @@ interface Reading {
   controller: AbortController;
   /** How the model chose to teach this part. */
   approach?: string;
+  /** Steps whose quiz has been answered; a step with an open quiz waits for the tap. */
+  solved: Set<number>;
 }
 let reading: Reading | null = null;
 let playing = true;
@@ -428,10 +441,19 @@ function showBeat(i: number): void {
   if (playing) speak(beat.say, () => afterBeat(r, i));
 }
 
+function quizOpen(r: Reading, i: number): boolean {
+  const panel = r.beats[i]?.scene?.panel;
+  return panel?.type === '3d' && !!panel.quiz && !r.solved.has(i);
+}
+
 function afterBeat(r: Reading, i: number): void {
   if (reading !== r || r.index !== i || !playing) return;
   advanceTimer = window.setTimeout(() => {
     if (reading !== r || r.index !== i || !playing) return;
+    if (quizOpen(r, i)) {
+      setStatus('Tap your answer in the picture');
+      return;
+    }
     if (i + 1 < r.beats.length) return showBeat(i + 1);
     if (r.streaming) {
       r.waiting = true;
@@ -455,7 +477,7 @@ async function startReading(n: number, fresh = false, avoid?: string): Promise<v
   stopReading();
   history = [];
   const part = book.parts[n];
-  const r: Reading = { part: n, beats: [], index: -1, streaming: true, waiting: false, controller: new AbortController() };
+  const r: Reading = { part: n, beats: [], index: -1, streaming: true, waiting: false, controller: new AbortController(), solved: new Set() };
   reading = r;
   setPlaying(true);
   show('reader');
@@ -555,6 +577,56 @@ els.play.addEventListener('click', () => {
     showBeat(reading.index);
   }
 });
+/**
+ * A tapped thing's line, or quiz feedback: it can't wait behind the narration, so it cuts in. Afterwards the
+ * walkthrough carries on as usual (a step with an open quiz keeps waiting for the right tap).
+ */
+function sayNow(text: string): void {
+  const r = reading;
+  speech.stop();
+  clearTimeout(advanceTimer);
+  const carryOnAfter = () => {
+    if (r && reading === r && r.index >= 0 && playing) afterBeat(r, r.index);
+  };
+  if (els.speak.checked) voiceLine(text, carryOnAfter);
+  else carryOnAfter();
+}
+
+/** The learner clicked something in the picture: stop talking so they can look. */
+function pauseForExploring(): void {
+  if (!reading) return;
+  setPlaying(false);
+  clearTimeout(advanceTimer);
+  speech.stop();
+}
+
+/** "Carry on": say this step again from its start, leaving the picture as the learner arranged it. */
+function carryOn(): void {
+  const r = reading;
+  if (!r || r.index < 0) return;
+  setPlaying(true);
+  setStatus(null);
+  speak(r.beats[r.index].say, () => afterBeat(r, r.index));
+}
+
+function quizSolved(): void {
+  const r = reading;
+  if (!r || r.index < 0) return;
+  r.solved.add(r.index);
+  setStatus(null);
+  // Cut off a hint that may still be playing; the praise is said next, and the step moves on once it's heard.
+  speech.stop();
+  clearTimeout(advanceTimer);
+  const i = r.index;
+  const started = Date.now();
+  const whenQuiet = () => {
+    if (reading !== r || r.index !== i) return;
+    if (speech.speaking && Date.now() - started < 10_000) advanceTimer = window.setTimeout(whenQuiet, 300);
+    else afterBeat(r, i);
+  };
+  advanceTimer = window.setTimeout(whenQuiet, 400);
+}
+
 els.prev.addEventListener('click', () => reading && showBeat(reading.index - 1));
 els.next.addEventListener('click', () => reading && showBeat(reading.index + 1));
 els.differently.addEventListener('click', () => reading && void startReading(reading.part, true, reading.approach));

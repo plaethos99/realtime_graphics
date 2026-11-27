@@ -8,6 +8,7 @@ import './styles.css';
 
 export { createOverlay, Overlay } from './overlay';
 export type { OverlayOptions } from './overlay';
+export type { ExploreHooks } from './explore';
 export { LEVELS, ProxyClient, SpeechQueue } from './client';
 export type { AskEvent, AskRequest, Beat, Book, BookPart, BookSummary, Genre, Health, Level, SessionLine, SessionResult, TourEvent, Turn } from './client';
 export { colorOf } from './theme';
