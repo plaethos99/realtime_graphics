@@ -2,6 +2,9 @@ import { createOverlay, markTimes, playCues, ProxyClient, SpeechQueue, splitCues
 import f35 from '../../shared/examples/f35.json';
 import habits from '../../shared/examples/habits_3d.json';
 import heartStage from '../../shared/examples/heart_stage.json';
+import boardHook from '../../shared/examples/board_hook.json';
+import boardMyth from '../../shared/examples/board_myth.json';
+import boardMap from '../../shared/examples/board_map.json';
 import integral from '../../shared/examples/integral.json';
 import piCamera from '../../shared/examples/pi_camera.json';
 import quadratic from '../../shared/examples/quadratic.json';
@@ -306,6 +309,9 @@ const demos: { label: string; example: { say: string; scene: unknown } }[] = [
   { label: 'F-35 3D cutaway', example: f35 },
   { label: '3D objects scene', example: habits },
   { label: 'Heart pump: stage + cues', example: heartStage },
+  { label: 'Board: hook + numbers', example: boardHook },
+  { label: 'Board: myth vs fact', example: boardMyth },
+  { label: 'Board: map + timeline', example: boardMap },
   { label: 'Pi camera steps', example: piCamera },
   { label: 'Quadratic (steps + graph)', example: quadratic },
   { label: 'Integral area', example: integral },

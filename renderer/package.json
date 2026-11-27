@@ -16,7 +16,8 @@
     "@fontsource/patrick-hand": "^5.0.0",
     "katex": "^0.16.47",
     "roughjs": "^4.6.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "world-atlas": "^2.0.2"
   },
   "devDependencies": {
     "@types/three": "^0.170.0",

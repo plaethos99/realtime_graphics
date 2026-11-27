@@ -12,7 +12,7 @@ export type { ExploreHooks } from './explore';
 export { markTimes, playCues, splitCues, stripCues } from './cues';
 export type { CueMarks, WordTime } from './cues';
 export { LEVELS, ProxyClient, SpeechQueue } from './client';
-export type { AskEvent, AskRequest, Beat, Book, BookPart, BookSummary, Genre, Health, Level, SessionLine, SessionResult, TourEvent, Turn } from './client';
+export type { AskEvent, AskRequest, Beat, BeatRole, Book, BookPart, BookSummary, Genre, Health, Level, SessionLine, SessionResult, TourEvent, Turn } from './client';
 export { colorOf } from './theme';
 export { compile, compileEquation } from './expr';
 export { setRichText } from './math';

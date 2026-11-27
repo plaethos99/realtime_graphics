@@ -140,6 +140,15 @@ moves. A small graph can sit in the corner (speed over time beside a moving car)
 ring draws itself on, a motion starts, a shell turns see-through. The marks are timed from edge-tts's word timings
 (`/tts/words`), so they land on their words; with the voice off they follow a reading pace.
 
+**Told like an explainer video.** Walkthroughs follow a story: a **hook** (a question or puzzle, never a
+definition), a **surprise** (one startling, true number made tangible), the **turn** (where the obvious answer is
+wrong), and a **payoff** that answers the hook and calls back to it, with wit matched to the level (silly at
+Kindergarten, dry at college). The reader shows each step's part in the story above the caption. Alongside 3D
+scenes, the model uses a **board**: a paper collage where big words pop in one by one with marker highlights,
+sticker cards carry a scribbled aside, numbers count up, a split screen gets a **BUSTED** stamp, a world map flies
+to its pins and shades countries, and a timeline fills in. Cues push the camera in on a card, sweep a highlight on
+the word that names it, or make something wiggle.
+
 **Explain any topic.** Type a topic or a question in the Library's **Explain any topic** box ("How does the heart pump
 blood?", "Why is the sky blue?"). It's taught from the model's own knowledge as a walkthrough at your level, kept on
 the shelf like a book, and you can ask follow-up questions.
@@ -208,6 +217,11 @@ The full spec is in `proxy/app/prompt.py` (what the model is told) and `proxy/ap
   - `plot`: a 2D graph in math coordinates. Functions, parametric and implicit curves (`x^2+y^2=9`),
     points (optionally placed exactly on a curve), tangents, shaded areas, segments and vectors, guide
     lines, polygons, circles, angle marks, text
+  - `board`: an explainer-video collage, laid out automatically: `headline` (words pop in; `==marked==` words
+    get a highlighter), `card` (an emoji sticker, a caption and a scribbled `aside`), `stat` (counts up), `split`
+    (two sides and a `verdict` stamp), `map` (pins at latitude/longitude and shaded `countries`, from Natural
+    Earth via world-atlas, loaded only when needed), `timeline` and `quote`, with cues `show`, `highlight`,
+    `zoom`, `wiggle` and `overview`
   - `plot3d`: surfaces `z = f(x, y)`, parametric surfaces (solids of revolution), space curves, points
     and vectors in a labelled plot box
 

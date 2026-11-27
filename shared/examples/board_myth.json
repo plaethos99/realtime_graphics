@@ -1,0 +1,24 @@
+{
+  "match": ["board", "myth", "brain", "ten percent", "split"],
+  "say": "You've heard we only use ten percent of our brains. [[1]]Scans show the opposite: over a day, [[2]]nearly every part of your brain gets busy. [[3]]Myth, busted.",
+  "scene": {
+    "title": "Do we only use 10% of our brain?",
+    "placement": { "x": 0.7, "y": 0.4 },
+    "panel": {
+      "type": "board",
+      "items": [
+        { "kind": "split", "id": "s",
+          "left": { "title": "The myth", "icon": "🎬", "lines": ["We only use ==10%==", "the rest is asleep"] },
+          "right": { "title": "The fact", "icon": "🧠", "lines": ["Scans light up ==almost everywhere==", "just not all at once"] },
+          "verdict": "Busted", "color": "green" },
+        { "kind": "stat", "id": "energy", "value": "20%", "label": "of your body's energy goes to the brain" },
+        { "kind": "quote", "id": "quote", "text": "Even a simple task lights up areas all over the brain.", "who": "what brain scans show" }
+      ],
+      "cues": [
+        { "at": 1, "do": "zoom", "target": "s" },
+        { "at": 2, "do": "highlight", "target": "s" },
+        { "at": 3, "do": "overview" }
+      ]
+    }
+  }
+}

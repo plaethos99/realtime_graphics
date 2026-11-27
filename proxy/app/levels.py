@@ -33,8 +33,9 @@ LEVEL_INFO: dict[str, Level] = {
         audience="children aged 4 to 6 who can't read yet",
         words="Very short sentences of 5 to 10 words. Only words a 5-year-old uses every day; no jargon at all. "
         "Talk to the child directly and warmly (\"Look!\", \"Can you see...?\").",
-        visuals="Only \"3d\" scenes of 2 to 5 big, friendly ready-made models in bright named colours, like toys on a "
-        "table. Labels of 1 or 2 easy words. Never diagrams of boxes, graphs, formulas or LaTeX.",
+        visuals="Mostly \"3d\" scenes of 2 to 5 big, friendly ready-made models in bright named colours, like toys on a "
+        "table, or a \"board\" of big picture cards and numbers to count. Labels of 1 or 2 easy words. Never diagrams "
+        "of boxes, graphs, formulas or LaTeX.",
         maths="Counting, more and fewer, bigger and smaller, shapes. Never symbols or equations.",
         humour="Silly and playful: funny sounds, things that are surprisingly big or small, gentle surprises.",
         ending="The last step asks the child to spot or do something (\"Can you find the...?\").",
@@ -126,3 +127,22 @@ Hard or abstract ideas get the ladder, or an analogy that the later steps build 
     if avoid:
         text += f"\nThe learner asked for a different explanation. Don't use this approach again: {avoid}"
     return text
+
+
+# What each beat of a walkthrough does in the story; shown to the learner as a small tag.
+ROLES = ("hook", "surprise", "explain", "analogy", "turn", "payoff")
+
+
+def story_guide(level: str) -> str:
+    """Tell it like a great explainer video: a hook, a surprise, the turn and a payoff that calls back to the start."""
+    info = LEVEL_INFO[normalize(level)]
+    return f"""Tell it like a great explainer video (think Vox or Kurzgesagt): curious, vivid and witty, never a dry list.
+- The hook: open with a question, a puzzle or a surprising fact the learner will want answered. Never open with a
+  definition.
+- The surprise: one true, startling number or fact, made tangible ("enough to fill 3 swimming pools a day").
+- The turn: the moment where the obvious answer turns out wrong, or the twist that makes it click.
+- The payoff: answer the hook's question, and end with a callback to the opening image or joke.
+- Wit at this level: {info.humour} At most one light touch per beat. A joke never replaces the explanation, never
+  mocks the learner, and never bends the facts.
+- Give every beat a "role": {" | ".join(f'"{r}"' for r in ROLES)}. The first beat is the "hook" and the last
+  is the "payoff"; use "turn" once, where the twist is."""

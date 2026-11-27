@@ -241,7 +241,38 @@ export interface Plot3DPanel extends Plot3DSpec {
   type: 'plot3d';
 }
 
-export type Panel = DiagramPanel | StepsPanel | ThreePanel | PlotPanel | Plot3DPanel;
+// ---- the board: an explainer-video collage of moving text, cut-out cards, numbers, split screens, maps, timelines ----
+
+interface BoardBase {
+  id?: string;
+  color?: Color;
+  /** Said when the learner clicks it. */
+  info?: string;
+}
+
+export interface SplitSide {
+  title: string;
+  icon?: string;
+  lines?: string[];
+}
+
+export type BoardItem =
+  | ({ kind: 'headline'; text: string } & BoardBase)
+  | ({ kind: 'card'; icon?: string; text: string; aside?: string } & BoardBase)
+  | ({ kind: 'stat'; value: string; label?: string } & BoardBase)
+  | ({ kind: 'split'; left: SplitSide; right: SplitSide; verdict?: string } & BoardBase)
+  | ({ kind: 'map'; pins?: { id?: string; at: Vec2; label?: string }[]; countries?: string[] } & BoardBase)
+  | ({ kind: 'timeline'; events: { id?: string; when: string; text: string; icon?: string }[] } & BoardBase)
+  | ({ kind: 'quote'; text: string; who?: string } & BoardBase);
+
+export interface BoardPanel {
+  type: 'board';
+  items: BoardItem[];
+  /** show | highlight | zoom | wiggle | overview (focus, draw and glow are read as zoom, highlight and wiggle). */
+  cues?: Cue3D[];
+}
+
+export type Panel = DiagramPanel | StepsPanel | ThreePanel | PlotPanel | Plot3DPanel | BoardPanel;
 
 export interface Pointer {
   x: number;

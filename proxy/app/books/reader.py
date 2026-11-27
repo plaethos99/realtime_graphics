@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 
 from ..config import Settings
 from ..pipeline import parse_json_object
-from ..levels import DEFAULT_LEVEL, LEVEL_INFO, director_guide, level_guide, normalize
+from ..levels import DEFAULT_LEVEL, LEVEL_INFO, ROLES, director_guide, level_guide, normalize, story_guide
 from ..prompt import SCENE_SPEC, STAGING_GUIDE, build_repair_messages
 from ..services import strip_cues
 from ..scene import to_client, validate_scene
@@ -21,7 +21,7 @@ from .library import GENRES, Library
 log = logging.getLogger("rtg.books")
 
 # Bump when walkthroughs change enough that saved ones should be made again.
-TOUR_STYLE = 3
+TOUR_STYLE = 4
 
 GENRE_GUIDE = {
     "technical": (
@@ -83,7 +83,7 @@ def tour_prompt(genre: str, level: str = DEFAULT_LEVEL, avoid: str | None = None
 {intro}
 
 Reply with exactly one json object:
-{{"approach": "...", "recap": "...", "beats": [{{"say": "...", "scene": {{...}}}}, ...]}}
+{{"approach": "...", "recap": "...", "beats": [{{"say": "...", "role": "hook", "scene": {{...}}}}, ...]}}
 
 - "approach" first: the way of teaching you chose and how you'll use it, in one short line
   ("zoom: from a whole city down to one cell").
@@ -95,9 +95,11 @@ Reply with exactly one json object:
 - "scene": one idea per beat, {grounding}. Every scene has a short "title". There is no screen here,
   so no "placement" or "pointers".
 - {info.ending}
-- This is a 3D presentation. Most beats (at least 3 in every 4) use a "3d" panel with real objects. Use "plot",
-  "plot3d" or "steps" only when the content truly is a graph, a formula or a list of actions. Use "diagram" only as
-  a last resort: boxes and arrows are not a presentation.
+- This is a presentation that mixes 3D and 2D like an explainer video. Show how things work as "3d" scenes of real
+  objects (at least half the beats). Use a "board" for the hook, the startling number, the split-screen turn
+  (myth vs fact, then vs now), places on a map and events on a timeline: usually the first beat, and one or two
+  more. Use "plot", "plot3d" or "steps" only when the content truly is a graph, a formula or a list of actions.
+  Use "diagram" only as a last resort: boxes and arrows are not a presentation.
 - Each beat is a different scene; don't repeat the same objects in the same places.
 - Limits per scene: 30 diagram elements, 5 steps, 40 3D objects, 20 plot items.
 
@@ -105,6 +107,8 @@ Reply with exactly one json object:
 Where the level and the rules above differ, the level wins.
 
 {director_guide(avoid)}
+
+{story_guide(level)}
 
 {GENRE_GUIDE.get(genre, GENRE_GUIDE["nonfiction"])}
 
@@ -160,7 +164,7 @@ class BeatStream:
                 rest = self.buf[i + 1 :].lstrip()
                 if len(rest) < 6 and not self.done:
                     break  # wait for enough text to tell
-                if rest.startswith('"say"'):
+                if rest.startswith(('"say"', '"role"')):
                     if self.start is not None:
                         found.append(self.buf[self.start : i].rstrip().rstrip(","))
                     self.start = i
@@ -281,7 +285,11 @@ class BookReader:
             except Exception:
                 log.exception("repair failed")
                 scene = None
-        return {"say": raw["say"].strip(), "scene": to_client(scene, None, None) if scene else None}
+        beat = {"say": raw["say"].strip(), "scene": to_client(scene, None, None) if scene else None}
+        role = str(raw.get("role") or "").strip().lower()
+        if role in ROLES:
+            beat["role"] = role
+        return beat
 
     async def tour(
         self, book_id: str, n: int, fresh: bool = False, level: str | None = None, avoid: str | None = None

@@ -1,0 +1,22 @@
+{
+  "match": ["board", "octopus", "hearts", "hook"],
+  "say": "Here's a weird one: an octopus has [[1]]three hearts. Two pump blood through the gills, and the third [[2]]pumps it round the body. And that blood? [[3]]It's blue.",
+  "scene": {
+    "title": "Why does an octopus need three hearts?",
+    "placement": { "x": 0.7, "y": 0.4 },
+    "panel": {
+      "type": "board",
+      "items": [
+        { "kind": "headline", "id": "q", "text": "One octopus, ==three hearts==" },
+        { "kind": "card", "id": "gills", "icon": "🫁", "text": "Hearts 1 and 2 push blood through the gills", "info": "These two hearts only pump blood through the gills, where it picks up oxygen." },
+        { "kind": "card", "id": "body", "icon": "🐙", "text": "Heart 3 sends it round the body", "aside": "it naps when they swim!", "info": "The main heart actually stops beating while the octopus swims, which is why they prefer crawling." },
+        { "kind": "stat", "id": "blue", "value": "100%", "label": "blue blood, thanks to copper", "color": "blue" }
+      ],
+      "cues": [
+        { "at": 1, "do": "highlight", "target": "q" },
+        { "at": 2, "do": "show", "target": "body" },
+        { "at": 3, "do": "show", "target": "blue" }
+      ]
+    }
+  }
+}

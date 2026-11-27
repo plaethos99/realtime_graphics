@@ -1,0 +1,26 @@
+{
+  "match": ["board", "map", "pyramids", "timeline", "egypt"],
+  "say": "The Great Pyramid sits [[1]]in Giza, just outside Cairo. [[2]]It was finished around 2560 BC, so Cleopatra lived closer to the Moon landing [[3]]than to its building.",
+  "scene": {
+    "title": "How old is the Great Pyramid?",
+    "placement": { "x": 0.7, "y": 0.4 },
+    "panel": {
+      "type": "board",
+      "items": [
+        { "kind": "map", "id": "map", "countries": ["Egypt"], "pins": [{ "id": "giza", "at": [29.98, 31.13], "label": "Giza" }, { "at": [41.9, 12.5], "label": "Rome" }] },
+        { "kind": "timeline", "id": "time", "events": [
+          { "id": "built", "when": "2560 BC", "text": "Great Pyramid finished", "icon": "🔺" },
+          { "when": "753 BC", "text": "Rome founded", "icon": "🏛️" },
+          { "id": "cleo", "when": "69 BC", "text": "Cleopatra is born", "icon": "👑" },
+          { "id": "moon", "when": "1969", "text": "First Moon landing", "icon": "🚀" }
+        ] }
+      ],
+      "cues": [
+        { "at": 1, "do": "zoom", "target": "map" },
+        { "at": 2, "do": "show", "target": "cleo" },
+        { "at": 2, "do": "overview" },
+        { "at": 3, "do": "show", "target": "moon" }
+      ]
+    }
+  }
+}

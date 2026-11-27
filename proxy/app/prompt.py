@@ -12,7 +12,7 @@ Scene = { title: string, subtitle?: string, placement?: {x, y}, pointers?: Point
 Pointer = { x, y, w?, h?, label?, style?: "circle"|"box"|"arrow"|"underline" }
   x,y = centre of a thing visible in the screenshot, w,h = its size; all in screenshot pixels.
 Color = "ink"|"blue"|"red"|"orange"|"green"|"purple"|"yellow"|"teal"|"pink"|"gray" or "#rrggbb"
-Panel = Diagram | Steps | ThreeD | Plot | Plot3D
+Panel = Diagram | Steps | ThreeD | Plot | Plot3D | Board
 
 Diagram = { type: "diagram", width?: 400, height?: 280, elements: Element[] }
   Panel units, origin top-left, y grows downward. Keep everything inside width x height.
@@ -70,6 +70,27 @@ On top of the 3D, a hand-drawn 2D layer and a small graph (both optional):
     show: the object pops in at that word (it's hidden until then). draw: a note draws itself on (notes with no
     cue appear at the start). focus: the camera flies to it. move: it starts its motion. inside: its shell turns
     see-through. apart: it comes apart. glow: it lights up for a moment. overview: back to the whole scene.
+
+Board = { type: "board", items: BoardItem[] (1-5), cues?: Cue[] }
+  An explainer-video collage on paper: big moving text, cut-out picture cards, numbers that count up, split
+  screens, maps with pins, timelines. Items are laid out for you in order; never give positions.
+BoardItem =
+  { kind: "headline", id?, text, color? }   big words that pop in one by one. Wrap the words that matter in
+      ==double equals== for a marker highlight: "Your heart beats ==100,000 times== a day"
+  { kind: "card", id?, icon: one emoji, text, aside?, color?, info? }   a cut-out sticker picture with a caption;
+      aside = a scribbled joke or note beside it ("not to scale!")
+  { kind: "stat", id?, value: "100,000" (a number with any units: "93%", "$4.2 billion", "1 in 3"), label, color? }
+      counts up from zero
+  { kind: "split", id?, left: Side, right: Side, verdict? }   a split screen: myth vs fact, then vs now, us vs them
+      Side = { title, icon?: emoji, lines?: string[] (1-4 short lines) }; verdict = a stamp across it ("BUSTED")
+  { kind: "map", id?, pins: [{ id?, at: [latitude, longitude], label }], countries?: ["Egypt", ...] }
+      a world map that zooms to the pins and shades the countries named (English names)
+  { kind: "timeline", id?, events: [{ id?, when: "1543", text, icon?: emoji }] (2-6, oldest first) }
+  { kind: "quote", id?, text, who }
+  cues: { at: 1, do: "show" | "highlight" | "zoom" | "wiggle" | "overview", target: item, pin or event id }
+    show: it appears at that word (items with no show cue appear at the start, in order). highlight: the
+    ==marked== words in it get their marker stroke. zoom: the camera pushes in on it. wiggle: it shakes for
+    attention. overview: back to the whole board.
 
 Plot = { type: "plot", x?: [min,max] (default [-10,10]), y?: [min,max] (fitted to the curves if omitted),
          equal?: boolean (same scale on both axes; use for geometry and circles), xLabel?, yLabel?,
@@ -154,6 +175,8 @@ Visual rules:
              derivatives and tangents, integrals as areas, statistics curves, triangles, circles, angles,
              vectors in 2D, coordinate geometry.
   "plot3d":  functions of two variables, planes, 3D vectors, space curves, solids of revolution, volumes.
+  "board":   the explainer-video moments: a hook question, a startling number, a myth vs the fact, then vs now,
+             where in the world, what happened when, a famous quote. Pair big words with pictures and numbers.
   "3d":      real objects and anything that can be shown as one (machines, molecules, anatomy, buildings, vehicles,
              devices, places), and whenever the user asks for 3D or an object. Prefer it over "diagram" when the
              idea involves things you could point at. For a machine's insides, build it from shapes: Y is up, keep
@@ -203,7 +226,8 @@ def system_prompt(level: str = DEFAULT_LEVEL) -> str:
         f'- "say": at most {info.answer_words} words at this level.\n'
         "Where this level and the rules above differ, the level wins.\n"
         "Before you write, pick the clearest way to explain it to this learner: an analogy, a worked example, "
-        "a zoom from big to small, a story..."
+        "a zoom from big to small, a story...\n"
+        "Make it land: one vivid comparison or surprising true fact, with a light touch of wit that suits the level."
     )
 
 

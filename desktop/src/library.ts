@@ -11,6 +11,7 @@ import {
   stripCues,
   type CueMarks,
   type Beat,
+  type BeatRole,
   type Book,
   type BookSummary,
   type Genre,
@@ -413,7 +414,9 @@ function renderDots(): void {
     const dot = document.createElement('button');
     dot.type = 'button';
     dot.className = `beat-dot${i === r.index ? ' is-on' : ''}${i < r.index ? ' is-past' : ''}`;
-    dot.setAttribute('aria-label', `Step ${i + 1}`);
+    const role = r.beats[i].role;
+    dot.setAttribute('aria-label', `Step ${i + 1}${role && role in ROLE_TAGS ? `: ${ROLE_TAGS[role]}` : ''}`);
+    dot.title = dot.getAttribute('aria-label')!;
     dot.addEventListener('click', () => showBeat(i));
     return dot;
   });
@@ -462,6 +465,23 @@ function speak(say: string, done: () => void): void {
   speech.enqueue(client.ttsUrl(cues.text, settings.voice || undefined, level()), done, (audio) => runCues(cues, audio));
 }
 
+// How each step's part in the story is shown above its caption.
+const ROLE_TAGS: Record<BeatRole, string> = {
+  hook: 'The hook',
+  surprise: 'Wait, what?',
+  explain: 'How it works',
+  analogy: 'Picture this',
+  turn: 'Plot twist',
+  payoff: 'The payoff',
+};
+
+function showCaption(beat: Beat): void {
+  const text = stripCues(beat.say);
+  if (!beat.role || !(beat.role in ROLE_TAGS)) return void (els.caption.textContent = text);
+  const tag = span(`role-tag role-${beat.role}`, ROLE_TAGS[beat.role]);
+  els.caption.replaceChildren(tag, document.createTextNode(text));
+}
+
 function showBeat(i: number): void {
   const r = reading;
   if (!r || i < 0 || i >= r.beats.length) return;
@@ -472,7 +492,7 @@ function showBeat(i: number): void {
   r.waiting = false;
   const beat = r.beats[i];
   overlay.render(beat.scene);
-  els.caption.textContent = stripCues(beat.say);
+  showCaption(beat);
   setStatus(null);
   renderDots();
   if (playing) speak(beat.say, () => afterBeat(r, i));
@@ -542,7 +562,7 @@ async function startReading(n: number, fresh = false, avoid?: string): Promise<v
         els.approach.textContent = `Explained as ${ev.text}`;
         els.approach.hidden = false;
       } else if (ev.type === 'beat') {
-        r.beats.push({ say: ev.say, scene: ev.scene });
+        r.beats.push({ say: ev.say, scene: ev.scene, role: ev.role });
         if (r.index === -1 || r.waiting) showBeat(r.beats.length - 1);
         else renderDots();
       } else if (ev.type === 'error') {

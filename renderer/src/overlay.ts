@@ -1,3 +1,4 @@
+import { createBoard } from './board';
 import { drawElements } from './diagram';
 import { richEl } from './math';
 import { drawPlot } from './plot';
@@ -6,7 +7,7 @@ import { createPlot3DView } from './plot3d';
 import { drawPointers } from './pointers';
 import { SVG_NS } from './svg';
 import { createThreeView, type ThreeView } from './three-view';
-import type { DiagramPanel, Element, Plot3DPanel, PlotPanel, Scene, StepsPanel, ThreePanel } from './types';
+import type { BoardPanel, DiagramPanel, Element, Plot3DPanel, PlotPanel, Scene, StepsPanel, ThreePanel } from './types';
 
 export interface OverlayOptions {
   /** Draw-in animations (default true; always off with prefers-reduced-motion). */
@@ -48,7 +49,8 @@ export class Overlay {
   private readonly pointerSvg: SVGSVGElement;
   private card: HTMLDivElement | null = null;
   private disposePanel: (() => void) | null = null;
-  private view: ThreeView | null = null;
+  /** The panel that reacts to cue marks (3D scenes and boards). */
+  private view: { cue?(mark: number): void } | null = null;
   private scene: Scene | null = null;
   private moved = false;
   private readonly observer: ResizeObserver;
@@ -149,6 +151,13 @@ export class Overlay {
     else if (panel?.type === '3d') this.render3D(body, panel);
     else if (panel?.type === 'plot') this.renderPlot(body, panel);
     else if (panel?.type === 'plot3d') this.render3D(body, panel);
+    else if (panel?.type === 'board') this.renderBoard(body, panel);
+  }
+
+  private renderBoard(body: HTMLElement, panel: BoardPanel): void {
+    const board = createBoard(body, panel, this.animate);
+    this.disposePanel = () => board.dispose();
+    this.view = board;
   }
 
   private renderPlot(body: HTMLElement, panel: PlotPanel): void {

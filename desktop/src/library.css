@@ -222,6 +222,22 @@ body.dragging::after {
   text-align: center;
   text-wrap: balance;
 }
+.role-tag {
+  display: block;
+  width: fit-content;
+  margin: 0 auto 4px;
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: var(--accent-soft, rgba(229, 72, 77, 0.12));
+  color: var(--accent, #c43f38);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.role-turn { background: rgba(118, 80, 194, 0.14); color: #7650c2; }
+.role-payoff { background: rgba(46, 133, 73, 0.14); color: #2e8549; }
+.stage .rtg-card-board { width: min(760px, calc(100% - 32px)); }
 .controls { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 20px 16px; }
 .transport { display: flex; align-items: center; gap: 4px; }
 .icon {

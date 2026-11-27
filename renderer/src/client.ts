@@ -96,9 +96,13 @@ export interface Book extends Omit<BookSummary, 'partCount'> {
   parts: BookPart[];
 }
 
+/** What a walkthrough step does in the story. */
+export type BeatRole = 'hook' | 'surprise' | 'explain' | 'analogy' | 'turn' | 'payoff';
+
 export interface Beat {
   say: string;
   scene: Scene | null;
+  role?: BeatRole;
 }
 
 export type TourEvent =

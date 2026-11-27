@@ -433,7 +433,136 @@ class ThreePanel(_Model):
         return self
 
 
-Panel = Annotated[Union[DiagramPanel, StepsPanel, ThreePanel, PlotPanel, Plot3DPanel], Field(discriminator="type")]
+# ---- the board: a Vox-style paper collage of moving text, cut-out cards, numbers, split screens, maps, timelines ----
+
+class _BoardItem(_Model):
+    id: str | None = None
+    color: str | None = None
+    info: str | None = None  # said when the learner clicks it
+
+
+class BHeadline(_BoardItem):
+    kind: Literal["headline"]
+    text: str = Field(min_length=1, max_length=200)
+
+
+class BCard(_BoardItem):
+    kind: Literal["card"]
+    icon: str | None = Field(default=None, max_length=16)
+    text: str = Field(min_length=1, max_length=200)
+    aside: str | None = Field(default=None, max_length=120)
+
+
+class BStat(_BoardItem):
+    kind: Literal["stat"]
+    value: str = Field(min_length=1, max_length=40)
+    label: str | None = Field(default=None, max_length=120)
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _as_text(cls, v):
+        return str(v) if isinstance(v, (int, float)) else v
+
+
+class SplitSide(_Model):
+    title: str = Field(min_length=1, max_length=60)
+    icon: str | None = Field(default=None, max_length=16)
+    lines: list[str] = Field(default_factory=list, max_length=5)
+
+
+class BSplit(_BoardItem):
+    kind: Literal["split"]
+    left: SplitSide
+    right: SplitSide
+    verdict: str | None = Field(default=None, max_length=30)
+
+
+class Pin(_Model):
+    id: str | None = None
+    at: tuple[float, float]  # [latitude, longitude]
+    label: str | None = Field(default=None, max_length=60)
+
+    @field_validator("at")
+    @classmethod
+    def _on_earth(cls, v):
+        if not (-90 <= v[0] <= 90 and -180 <= v[1] <= 180):
+            raise ValueError("at = [latitude, longitude]")
+        return v
+
+
+class BMap(_BoardItem):
+    kind: Literal["map"]
+    pins: list[Pin] = Field(default_factory=list, max_length=12)
+    countries: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("pins", mode="before")
+    @classmethod
+    def _good_pins(cls, v):
+        # A pin with a bad position is dropped, not the map.
+        if not isinstance(v, list):
+            return v
+        good = []
+        for pin in v:
+            try:
+                good.append(Pin.model_validate(pin))
+            except ValidationError:
+                pass
+        return good
+
+
+class Event(_Model):
+    id: str | None = None
+    when: str = Field(min_length=1, max_length=30)
+    text: str = Field(min_length=1, max_length=120)
+    icon: str | None = Field(default=None, max_length=16)
+
+    @field_validator("when", mode="before")
+    @classmethod
+    def _as_text(cls, v):
+        return str(v) if isinstance(v, (int, float)) else v
+
+
+class BTimeline(_BoardItem):
+    kind: Literal["timeline"]
+    events: list[Event] = Field(min_length=2, max_length=8)
+
+
+class BQuote(_BoardItem):
+    kind: Literal["quote"]
+    text: str = Field(min_length=1, max_length=240)
+    who: str | None = Field(default=None, max_length=80)
+
+
+BOARD_KINDS = ("headline", "card", "stat", "split", "map", "timeline", "quote")
+BoardItem = Annotated[Union[BHeadline, BCard, BStat, BSplit, BMap, BTimeline, BQuote], Field(discriminator="kind")]
+# Board cues; "focus", "draw" and "glow" are what 3D scenes call them, so the model's habits still work.
+BOARD_CUE_ACTIONS = ("show", "highlight", "zoom", "wiggle", "overview", "focus", "draw", "glow")
+
+
+class BoardPanel(_Model):
+    type: Literal["board"]
+    items: list[BoardItem] = Field(min_length=1, max_length=8)
+    cues: list[Cue] = Field(default_factory=list, max_length=16)
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _known_items(cls, v):
+        # An item of a kind the renderer doesn't know is dropped, not the board.
+        return [i for i in v if isinstance(i, dict) and i.get("kind") in BOARD_KINDS] if isinstance(v, list) else v
+
+    @model_validator(mode="after")
+    def _targets_exist(self):
+        ids = {i.id for i in self.items if i.id}
+        for item in self.items:
+            if isinstance(item, BMap):
+                ids |= {p.id for p in item.pins if p.id}
+            if isinstance(item, BTimeline):
+                ids |= {e.id for e in item.events if e.id}
+        self.cues = [c for c in self.cues if c.do in BOARD_CUE_ACTIONS and (c.do == "overview" or c.target in ids)]
+        return self
+
+
+Panel = Annotated[Union[DiagramPanel, StepsPanel, ThreePanel, PlotPanel, Plot3DPanel, BoardPanel], Field(discriminator="type")]
 
 
 # ---- scene ----
@@ -463,6 +592,7 @@ class Scene(_Model):
 SCENE_KEYS = {"title", "subtitle", "placement", "pointers"}
 # A field that gives away the panel type when the model leaves out "type".
 PANEL_HINTS = {"objects": "3d", "steps": "steps", "elements": "diagram"}
+PANEL_TYPES = ("diagram", "steps", "3d", "plot", "plot3d", "board")
 
 
 def _lift_panel(raw: object) -> object:
@@ -470,7 +600,7 @@ def _lift_panel(raw: object) -> object:
     if not isinstance(raw, dict) or raw.get("panel"):
         return raw
     kind = raw.get("type") or next((v for k, v in PANEL_HINTS.items() if k in raw), None)
-    if kind not in ("diagram", "steps", "3d", "plot", "plot3d"):
+    if kind not in PANEL_TYPES:
         return raw
     panel = {k: v for k, v in raw.items() if k not in SCENE_KEYS}
     return {**{k: v for k, v in raw.items() if k in SCENE_KEYS}, "panel": {**panel, "type": kind}}
